@@ -1,0 +1,401 @@
+"use client";
+
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  onSnapshot,
+  orderBy,
+  query,
+  setDoc,
+  where,
+  writeBatch,
+  type DocumentData,
+} from "firebase/firestore";
+import { useEffect, useState } from "react";
+import { isTaskColor, taskColorHex, type TaskColor } from "./colors";
+import { db } from "./firebase";
+import type { DateKey } from "./dates";
+import { buildRecurrenceOccurrences, type RecurrenceConfig } from "./recurrence";
+
+export const STATUSES = ["a_fazer", "em_andamento", "pausado", "feito"] as const;
+export type ActivityStatus = (typeof STATUSES)[number];
+
+export const STATUS_LABEL: Record<ActivityStatus, string> = {
+  a_fazer: "A fazer",
+  em_andamento: "Em andamento",
+  pausado: "Pausado",
+  feito: "Feito",
+};
+
+export type Activity = {
+  id: string;
+  title: string;
+  notes?: string;
+  date: DateKey;
+  status: ActivityStatus;
+  isFeatured: boolean;
+  order: number;
+  color?: TaskColor | null;
+  googleEventId?: string | null;
+  remindAt?: number | null;
+  recurrenceGroupId?: string | null;
+  recurrenceRule?: string | null;
+  recurrenceLabel?: string | null;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type ActivityInput = Pick<Activity, "title" | "date"> &
+  Partial<
+    Pick<
+      Activity,
+      | "notes"
+      | "status"
+      | "isFeatured"
+      | "remindAt"
+      | "googleEventId"
+      | "color"
+      | "recurrenceGroupId"
+      | "recurrenceRule"
+      | "recurrenceLabel"
+    >
+  >;
+
+function activitiesCol(uid: string) {
+  return collection(db(), "users", uid, "activities");
+}
+
+function activityDoc(uid: string, id: string) {
+  return doc(db(), "users", uid, "activities", id);
+}
+
+function reminderDoc(id: string) {
+  return doc(db(), "reminders", id);
+}
+
+function fromDoc(id: string, data: DocumentData): Activity {
+  return {
+    id,
+    title: data.title ?? "",
+    notes: data.notes ?? "",
+    date: data.date,
+    status: STATUSES.includes(data.status) ? data.status : "a_fazer",
+    isFeatured: Boolean(data.isFeatured),
+    order: typeof data.order === "number" ? data.order : 0,
+    color: isTaskColor(data.color) ? (taskColorHex(data.color) ?? data.color) : null,
+    googleEventId: data.googleEventId ?? null,
+    remindAt: typeof data.remindAt === "number" ? data.remindAt : null,
+    recurrenceGroupId: typeof data.recurrenceGroupId === "string" ? data.recurrenceGroupId : null,
+    recurrenceRule: typeof data.recurrenceRule === "string" ? data.recurrenceRule : null,
+    recurrenceLabel: typeof data.recurrenceLabel === "string" ? data.recurrenceLabel : null,
+    createdAt: data.createdAt ?? 0,
+    updatedAt: data.updatedAt ?? 0,
+  };
+}
+
+export function activityErrorMessage(
+  error: unknown,
+  fallback = "Não foi possível concluir a ação.",
+): string {
+  const code = (error as { code?: string })?.code;
+  if (code === "permission-denied") {
+    return "Permissão negada no Firestore. Verifique o login ou as regras do banco.";
+  }
+  if (code === "unavailable" || code === "deadline-exceeded") {
+    return "Sem resposta do servidor. Verifique sua conexão com a internet.";
+  }
+  if (code === "unauthenticated") {
+    return "Sua sessão expirou. Entre novamente para salvar.";
+  }
+  if (error instanceof Error && error.message && process.env.NODE_ENV !== "production") {
+    return `${fallback} (${error.message})`;
+  }
+  return fallback;
+}
+
+export function sortActivities(list: Activity[]): Activity[] {
+  return [...list].sort((a, b) => a.order - b.order || a.createdAt - b.createdAt);
+}
+
+export function groupByDate(list: Activity[]): Map<DateKey, Activity[]> {
+  const map = new Map<DateKey, Activity[]>();
+  for (const item of list) {
+    const bucket = map.get(item.date);
+    if (bucket) bucket.push(item);
+    else map.set(item.date, [item]);
+  }
+  for (const [key, bucket] of map) map.set(key, sortActivities(bucket));
+  return map;
+}
+
+type RangeState = {
+  key: string;
+  activities: Activity[];
+  error: Error | null;
+};
+
+export function useActivitiesInRange(
+  uid: string | undefined,
+  start: DateKey,
+  end: DateKey,
+) {
+  const key = `${uid}:${start}:${end}`;
+  const [state, setState] = useState<RangeState | null>(null);
+
+  useEffect(() => {
+    if (!uid) return;
+    const q = query(
+      activitiesCol(uid),
+      where("date", ">=", start),
+      where("date", "<=", end),
+      orderBy("date"),
+    );
+    return onSnapshot(
+      q,
+      (snap) =>
+        setState({
+          key,
+          activities: snap.docs.map((d) => fromDoc(d.id, d.data())),
+          error: null,
+        }),
+      (error) => setState({ key, activities: [], error }),
+    );
+  }, [uid, start, end, key]);
+
+  const current = state?.key === key ? state : null;
+  return {
+    activities: current?.activities ?? [],
+    loading: current === null,
+    error: current?.error ?? null,
+  };
+}
+
+async function syncReminder(
+  uid: string,
+  activity: Pick<Activity, "id" | "title" | "date" | "remindAt" | "status">,
+) {
+  const ref = reminderDoc(activity.id);
+  if (activity.remindAt && activity.status !== "feito") {
+    await setDoc(ref, {
+      uid,
+      activityId: activity.id,
+      title: activity.title,
+      date: activity.date,
+      remindAt: activity.remindAt,
+    }).catch(() => undefined);
+  } else {
+    await deleteDoc(ref).catch(() => undefined);
+  }
+}
+
+export async function createActivity(uid: string, input: ActivityInput, order: number) {
+  const now = Date.now();
+  const data = {
+    title: input.title.trim(),
+    notes: input.notes?.trim() ?? "",
+    date: input.date,
+    status: input.status ?? "a_fazer",
+    isFeatured: Boolean(input.isFeatured),
+    order: Number.isFinite(order) ? order : now,
+    color: input.color ? (taskColorHex(input.color) ?? input.color) : null,
+    googleEventId: input.googleEventId ?? null,
+    remindAt:
+      typeof input.remindAt === "number" && Number.isFinite(input.remindAt)
+        ? input.remindAt
+        : null,
+    recurrenceGroupId: input.recurrenceGroupId ?? null,
+    recurrenceRule: input.recurrenceRule ?? null,
+    recurrenceLabel: input.recurrenceLabel ?? null,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const ref = await addDoc(activitiesCol(uid), data);
+  if (data.remindAt) await syncReminder(uid, { id: ref.id, ...data });
+  return ref.id;
+}
+
+export async function createRecurringActivities(
+  uid: string,
+  input: ActivityInput,
+  recurrence: RecurrenceConfig,
+  baseOrder: number,
+): Promise<number> {
+  const { dates, ruleString, label } = buildRecurrenceOccurrences(input.date, recurrence);
+  if (dates.length <= 1) {
+    await createActivity(uid, input, baseOrder);
+    return 1;
+  }
+
+  const groupId =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `rec-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+  const now = Date.now();
+  const baseRemindTime =
+    typeof input.remindAt === "number" && Number.isFinite(input.remindAt)
+      ? new Date(input.remindAt)
+      : null;
+
+  const batch = writeBatch(db());
+  const remindersToSync: Pick<Activity, "id" | "title" | "date" | "remindAt" | "status">[] = [];
+
+  dates.forEach((dateKey, idx) => {
+    const ref = doc(activitiesCol(uid));
+    let remindAt: number | null = null;
+    if (baseRemindTime) {
+      const [y, m, d] = dateKey.split("-").map(Number);
+      remindAt = new Date(
+        y!,
+        (m ?? 1) - 1,
+        d ?? 1,
+        baseRemindTime.getHours(),
+        baseRemindTime.getMinutes(),
+      ).getTime();
+    }
+
+    const payload = {
+      title: input.title.trim(),
+      notes: input.notes?.trim() ?? "",
+      date: dateKey,
+      status: input.status ?? "a_fazer",
+      isFeatured: Boolean(input.isFeatured),
+      order: Number.isFinite(baseOrder) ? baseOrder + idx : now + idx,
+      color: input.color ? (taskColorHex(input.color) ?? input.color) : null,
+      googleEventId: null,
+      remindAt,
+      recurrenceGroupId: groupId,
+      recurrenceRule: ruleString,
+      recurrenceLabel: label,
+      createdAt: now + idx,
+      updatedAt: now + idx,
+    };
+
+    batch.set(ref, payload);
+    if (remindAt) {
+      remindersToSync.push({
+        id: ref.id,
+        title: payload.title,
+        date: dateKey,
+        remindAt,
+        status: payload.status,
+      });
+    }
+  });
+
+  await batch.commit();
+  if (remindersToSync.length > 0) {
+    await Promise.all(remindersToSync.map((r) => syncReminder(uid, r)));
+  }
+
+  return dates.length;
+}
+
+export async function deleteRecurringSeries(
+  uid: string,
+  groupId: string,
+  fromDate?: DateKey,
+): Promise<number> {
+  const snap = await getDocs(
+    query(activitiesCol(uid), where("recurrenceGroupId", "==", groupId)),
+  );
+  const targets = snap.docs.filter((d) => !fromDate || (d.data().date ?? "") >= fromDate);
+  if (targets.length === 0) return 0;
+
+  const batch = writeBatch(db());
+  for (const d of targets) {
+    batch.delete(d.ref);
+  }
+  await batch.commit();
+  await Promise.all(targets.map((d) => deleteDoc(reminderDoc(d.id)).catch(() => undefined)));
+  return targets.length;
+}
+
+export async function updateActivity(
+  uid: string,
+  activity: Activity,
+  patch: Partial<Omit<Activity, "id" | "createdAt">>,
+) {
+  const merged = { ...activity, ...patch, updatedAt: Date.now() };
+  const { id, ...raw } = merged;
+  const fields = {
+    title: raw.title.trim(),
+    notes: raw.notes?.trim() ?? "",
+    date: raw.date,
+    status: raw.status,
+    isFeatured: Boolean(raw.isFeatured),
+    order: typeof raw.order === "number" ? raw.order : 0,
+    color: raw.color ? (taskColorHex(raw.color) ?? raw.color) : null,
+    googleEventId: raw.googleEventId ?? null,
+    remindAt:
+      typeof raw.remindAt === "number" && Number.isFinite(raw.remindAt) ? raw.remindAt : null,
+    recurrenceGroupId: raw.recurrenceGroupId ?? null,
+    recurrenceRule: raw.recurrenceRule ?? null,
+    recurrenceLabel: raw.recurrenceLabel ?? null,
+    createdAt: raw.createdAt ?? Date.now(),
+    updatedAt: raw.updatedAt,
+  };
+  await setDoc(activityDoc(uid, id), fields);
+  if (fields.remindAt || activity.remindAt) {
+    await syncReminder(uid, { id, ...fields });
+  }
+}
+
+export async function deleteActivity(uid: string, activity: Activity) {
+  await deleteDoc(activityDoc(uid, activity.id));
+  if (activity.remindAt) await deleteDoc(reminderDoc(activity.id)).catch(() => undefined);
+}
+
+export async function restoreActivity(uid: string, activity: Activity) {
+  const { id, ...raw } = activity;
+  const fields = {
+    ...raw,
+    notes: raw.notes ?? "",
+    color: raw.color ?? null,
+    googleEventId: raw.googleEventId ?? null,
+    remindAt: raw.remindAt ?? null,
+    recurrenceGroupId: raw.recurrenceGroupId ?? null,
+    recurrenceRule: raw.recurrenceRule ?? null,
+    recurrenceLabel: raw.recurrenceLabel ?? null,
+  };
+  await setDoc(activityDoc(uid, id), fields);
+  if (activity.remindAt) await syncReminder(uid, activity);
+}
+
+export async function setFeatured(uid: string, activity: Activity, dayActivities: Activity[]) {
+  const batch = writeBatch(db());
+  const makeFeatured = !activity.isFeatured;
+  const now = Date.now();
+  for (const item of dayActivities) {
+    if (item.id === activity.id) {
+      batch.update(activityDoc(uid, item.id), { isFeatured: makeFeatured, updatedAt: now });
+    } else if (makeFeatured && item.isFeatured) {
+      batch.update(activityDoc(uid, item.id), { isFeatured: false, updatedAt: now });
+    }
+  }
+  await batch.commit();
+}
+
+export async function swapOrder(uid: string, a: Activity, b: Activity) {
+  const batch = writeBatch(db());
+  const now = Date.now();
+  const aOrder = a.order === b.order ? b.order + 1 : b.order;
+  batch.update(activityDoc(uid, a.id), { order: aOrder, updatedAt: now });
+  batch.update(activityDoc(uid, b.id), { order: a.order, updatedAt: now });
+  await batch.commit();
+}
+
+export async function findByGoogleEventIds(uid: string, start: DateKey, end: DateKey) {
+  const snap = await getDocs(
+    query(activitiesCol(uid), where("date", ">=", start), where("date", "<=", end)),
+  );
+  const ids = new Set<string>();
+  for (const d of snap.docs) {
+    const gid = d.data().googleEventId;
+    if (gid) ids.add(gid);
+  }
+  return ids;
+}

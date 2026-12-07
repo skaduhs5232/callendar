@@ -1,26 +1,478 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  --color-paper: var(--theme-paper);
+  --color-surface: var(--theme-surface);
+  --color-surface-elevated: var(--theme-surface-elevated);
+  --color-sceptre: var(--theme-sceptre);
+  --color-on-sceptre: var(--theme-on-sceptre);
+  --color-accent: var(--theme-accent);
+  --color-cerulean: var(--theme-cerulean);
+  --color-soil: var(--theme-soil);
+  --color-ink: var(--theme-ink);
+  --color-danger: var(--theme-danger);
+
+  --font-serif: var(--font-playfair), ui-serif, Georgia, serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@custom-variant hover-fine {
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      @slot;
+    }
   }
 }
 
+@custom-variant group-hover-fine {
+  @media (hover: hover) and (pointer: fine) {
+    :where(.group):hover & {
+      @slot;
+    }
+  }
+}
+
+/* =========================================================
+   Multi-Theme Tokens (Default: Aurora Tropical)
+   ========================================================= */
+:root,
+[data-theme="aurora"] {
+  color-scheme: light;
+  --theme-paper: #f0fdfa;
+  --theme-surface: #ffffff;
+  --theme-surface-elevated: #ffffff;
+  --theme-sceptre: #0f766e;
+  --theme-on-sceptre: #f0fdfa;
+  --theme-accent: #ea580c;
+  --theme-cerulean: #ccfbf1;
+  --theme-soil: #335c57;
+  --theme-ink: #0b2e2a;
+  --theme-danger: #dc2626;
+  --theme-glow-1: rgba(20, 184, 166, 0.16);
+  --theme-glow-2: rgba(249, 115, 22, 0.12);
+  --hamster-fur: #ea580c;
+  --hamster-fur-mid: #fdba74;
+  --hamster-fur-light: #fff7ed;
+  --hamster-accent: #99f6e4;
+  --hamster-accent-dark: #14b8a6;
+  --hamster-wheel: #0f766e;
+  --hamster-spoke: #14b8a6;
+  --hamster-eye: #0b2e2a;
+}
+
+[data-theme="editorial"] {
+  color-scheme: light;
+  --theme-paper: #f5efc6;
+  --theme-surface: #faf6dc;
+  --theme-surface-elevated: #fffdf0;
+  --theme-sceptre: #6b141a;
+  --theme-on-sceptre: #faf6dc;
+  --theme-accent: #b45309;
+  --theme-cerulean: #bfd3e6;
+  --theme-soil: #4a2e27;
+  --theme-ink: #231815;
+  --theme-danger: #b91c1c;
+  --theme-glow-1: rgba(165, 188, 214, 0.24);
+  --theme-glow-2: rgba(180, 83, 9, 0.1);
+  --hamster-fur: #b45309;
+  --hamster-fur-mid: #e6be8a;
+  --hamster-fur-light: #fbf5de;
+  --hamster-accent: #d9a0a4;
+  --hamster-accent-dark: #8c2f36;
+  --hamster-wheel: #6b4a3e;
+  --hamster-spoke: #8a6558;
+  --hamster-eye: #231815;
+}
+
+[data-theme="sakura"] {
+  color-scheme: light;
+  --theme-paper: #fff5f8;
+  --theme-surface: #ffffff;
+  --theme-surface-elevated: #ffffff;
+  --theme-sceptre: #be185d;
+  --theme-on-sceptre: #fff5f8;
+  --theme-accent: #7c3aed;
+  --theme-cerulean: #fce7f3;
+  --theme-soil: #6b364e;
+  --theme-ink: #3b0724;
+  --theme-danger: #dc2626;
+  --theme-glow-1: rgba(236, 72, 153, 0.14);
+  --theme-glow-2: rgba(124, 58, 237, 0.11);
+  --hamster-fur: #db2777;
+  --hamster-fur-mid: #f9a8d4;
+  --hamster-fur-light: #fff1f7;
+  --hamster-accent: #ddd6fe;
+  --hamster-accent-dark: #8b5cf6;
+  --hamster-wheel: #be185d;
+  --hamster-spoke: #ec4899;
+  --hamster-eye: #3b0724;
+}
+
+[data-theme="oceano"] {
+  color-scheme: light;
+  --theme-paper: #f0f7ff;
+  --theme-surface: #ffffff;
+  --theme-surface-elevated: #ffffff;
+  --theme-sceptre: #1d4ed8;
+  --theme-on-sceptre: #f8fafc;
+  --theme-accent: #d97706;
+  --theme-cerulean: #dbeafe;
+  --theme-soil: #3b5275;
+  --theme-ink: #0f172a;
+  --theme-danger: #dc2626;
+  --theme-glow-1: rgba(59, 130, 246, 0.15);
+  --theme-glow-2: rgba(245, 158, 11, 0.11);
+  --hamster-fur: #2563eb;
+  --hamster-fur-mid: #93c5fd;
+  --hamster-fur-light: #eff6ff;
+  --hamster-accent: #fde68a;
+  --hamster-accent-dark: #d97706;
+  --hamster-wheel: #1d4ed8;
+  --hamster-spoke: #3b82f6;
+  --hamster-eye: #0f172a;
+}
+
+[data-theme="floresta"] {
+  color-scheme: light;
+  --theme-paper: #f3f8f2;
+  --theme-surface: #ffffff;
+  --theme-surface-elevated: #ffffff;
+  --theme-sceptre: #15803d;
+  --theme-on-sceptre: #f3f8f2;
+  --theme-accent: #c2410c;
+  --theme-cerulean: #dcfce7;
+  --theme-soil: #3b5441;
+  --theme-ink: #13261a;
+  --theme-danger: #dc2626;
+  --theme-glow-1: rgba(34, 197, 94, 0.14);
+  --theme-glow-2: rgba(194, 65, 12, 0.1);
+  --hamster-fur: #15803d;
+  --hamster-fur-mid: #86efac;
+  --hamster-fur-light: #f0fdf4;
+  --hamster-accent: #fed7aa;
+  --hamster-accent-dark: #c2410c;
+  --hamster-wheel: #166534;
+  --hamster-spoke: #22c55e;
+  --hamster-eye: #13261a;
+}
+
+[data-theme="lavanda"] {
+  color-scheme: light;
+  --theme-paper: #f5f3ff;
+  --theme-surface: #ffffff;
+  --theme-surface-elevated: #ffffff;
+  --theme-sceptre: #6d28d9;
+  --theme-on-sceptre: #f5f3ff;
+  --theme-accent: #0d9488;
+  --theme-cerulean: #ede9fe;
+  --theme-soil: #4c446e;
+  --theme-ink: #1e1b4b;
+  --theme-danger: #dc2626;
+  --theme-glow-1: rgba(139, 92, 246, 0.16);
+  --theme-glow-2: rgba(13, 148, 136, 0.12);
+  --hamster-fur: #7c3aed;
+  --hamster-fur-mid: #c4b5fd;
+  --hamster-fur-light: #f5f3ff;
+  --hamster-accent: #99f6e4;
+  --hamster-accent-dark: #0d9488;
+  --hamster-wheel: #6d28d9;
+  --hamster-spoke: #8b5cf6;
+  --hamster-eye: #1e1b4b;
+}
+
+[data-theme="noite"] {
+  color-scheme: dark;
+  --theme-paper: #0b1020;
+  --theme-surface: #131b31;
+  --theme-surface-elevated: #1a2440;
+  --theme-sceptre: #818cf8;
+  --theme-on-sceptre: #0b1020;
+  --theme-accent: #fbbf24;
+  --theme-cerulean: #1e294b;
+  --theme-soil: #94a3b8;
+  --theme-ink: #f1f5f9;
+  --theme-danger: #f87171;
+  --theme-glow-1: rgba(129, 140, 248, 0.16);
+  --theme-glow-2: rgba(251, 191, 36, 0.1);
+  --hamster-fur: #818cf8;
+  --hamster-fur-mid: #c7d2fe;
+  --hamster-fur-light: #eef2ff;
+  --hamster-accent: #fde68a;
+  --hamster-accent-dark: #f59e0b;
+  --hamster-wheel: #6366f1;
+  --hamster-spoke: #818cf8;
+  --hamster-eye: #0b1020;
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "ss01", "cv11";
+  transition:
+    background-color 220ms var(--ease-out),
+    color 220ms var(--ease-out);
+}
+
+::selection {
+  background: var(--color-sceptre);
+  color: var(--color-on-sceptre);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-sceptre);
+  outline-offset: 2px;
+}
+
+/* Ambient decorative background with soft mesh glow and editorial dot grain */
+.app-ambient-bg {
+  background-image:
+    radial-gradient(ellipse 65% 45% at 12% -5%, var(--theme-glow-1), transparent 70%),
+    radial-gradient(ellipse 55% 40% at 92% 8%, var(--theme-glow-2), transparent 68%),
+    radial-gradient(color-mix(in srgb, var(--color-soil) 9%, transparent) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 24px 24px;
+  background-attachment: fixed;
+}
+
+/* Tactile press feedback */
+.pressable {
+  transition: transform 160ms var(--ease-out);
+}
+.pressable:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Custom thin scrollbars */
+.custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--color-soil) 28%, transparent) transparent;
+}
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--color-soil) 26%, transparent);
+  border-radius: 9999px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--color-soil) 45%, transparent);
+}
+
+/* Horizontal overflow mask for pill strips */
+.overflow-fade-x {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 12px,
+    black calc(100% - 16px),
+    transparent
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 12px,
+    black calc(100% - 16px),
+    transparent
+  );
+}
+
+/* Base UI Popover / Select origin-aware animation */
+.base-popover {
+  transform-origin: var(--transform-origin);
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    opacity 180ms var(--ease-out),
+    transform 180ms var(--ease-out);
+}
+.base-popover[data-starting-style],
+.base-popover[data-ending-style] {
+  opacity: 0;
+  transform: scale(0.95);
+}
+.base-popover[data-ending-style] {
+  transition-duration: 130ms;
+}
+
+/* Base UI Dialog centered modal animation */
+.base-dialog-backdrop {
+  opacity: 1;
+  transition: opacity 220ms var(--ease-out);
+}
+.base-dialog-backdrop[data-starting-style],
+.base-dialog-backdrop[data-ending-style] {
+  opacity: 0;
+}
+
+.base-dialog-popup {
+  transform-origin: center;
+  opacity: 1;
+  transform: scale(1) translateY(0);
+  transition:
+    opacity 220ms var(--ease-out),
+    transform 220ms var(--ease-out);
+}
+.base-dialog-popup[data-starting-style],
+.base-dialog-popup[data-ending-style] {
+  opacity: 0;
+  transform: scale(0.96) translateY(6px);
+}
+.base-dialog-popup[data-ending-style] {
+  transition-duration: 150ms;
+}
+
+/* react-colorful sizing polish */
+.colorful-picker .react-colorful {
+  width: 100%;
+  height: 152px;
+  gap: 10px;
+}
+.colorful-picker .react-colorful__saturation {
+  border-radius: 10px;
+  border-bottom: 0;
+}
+.colorful-picker .react-colorful__hue {
+  height: 14px;
+  border-radius: 9999px;
+}
+.colorful-picker .react-colorful__pointer {
+  width: 18px;
+  height: 18px;
+  border-width: 2px;
+}
+
+/* Smooth accordion expand/collapse using CSS grid */
+.accordion-grid {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 210ms var(--ease-out),
+    opacity 180ms var(--ease-out);
+}
+.accordion-grid[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.accordion-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* Day side/bottom drawer */
+.day-panel {
+  transform: translateY(100%);
+  visibility: hidden;
+  transition:
+    transform 220ms var(--ease-out),
+    visibility 0s linear 220ms;
+}
+.day-panel[data-open="true"] {
+  transform: none;
+  visibility: visible;
+  transition:
+    transform 320ms var(--ease-drawer),
+    visibility 0s;
+}
+@media (min-width: 640px) {
+  .day-panel {
+    transform: translateX(100%);
+  }
+}
+
+/* Non-uniform micro-stagger entrance for month cards (max ~240ms total) */
+@keyframes card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.stagger-card {
+  animation: card-enter 280ms var(--ease-out) both;
+  animation-delay: var(--stagger-delay, 0ms);
+}
+
+/* Status checkmark draw & celebration pop */
+@keyframes check-draw {
+  from {
+    stroke-dashoffset: 16;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.status-check-path {
+  stroke-dasharray: 16;
+  stroke-dashoffset: 0;
+  animation: check-draw 220ms var(--ease-out);
+}
+
+@keyframes celebrate-banner {
+  0% {
+    opacity: 0;
+    transform: scale(0.95) translateY(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+.celebrate-banner {
+  animation: celebrate-banner 260ms var(--ease-out) both;
+}
+
+/* Reduced motion: keep gentle opacity/color cues, remove vestibular movement */
+@media (prefers-reduced-motion: reduce) {
+  .pressable:active:not(:disabled) {
+    transform: none;
+  }
+  .base-popover[data-starting-style],
+  .base-popover[data-ending-style],
+  .base-dialog-popup[data-starting-style],
+  .base-dialog-popup[data-ending-style] {
+    transform: none;
+  }
+  .stagger-card,
+  .celebrate-banner,
+  .status-check-path {
+    animation: none;
+  }
+  .accordion-grid {
+    transition: opacity 150ms ease;
+  }
+  .day-panel {
+    transform: none;
+    opacity: 0;
+    transition:
+      opacity 160ms ease,
+      visibility 0s linear 160ms;
+  }
+  .day-panel[data-open="true"] {
+    opacity: 1;
+    transition:
+      opacity 160ms ease,
+      visibility 0s;
+  }
+}
+
+.skeleton {
+  background: color-mix(in srgb, var(--color-soil) 10%, transparent);
+  border-radius: 6px;
 }

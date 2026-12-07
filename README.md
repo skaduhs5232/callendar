@@ -1,36 +1,49 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Calendário — planejamento editorial de atividades
 
-## Getting Started
+Painel visual de planejamento: visão anual pelos destaques de cada dia, visão mensal ampliada e um painel diário com a lista completa de atividades.
 
-First, run the development server:
+Next.js 16 (App Router, React 19) · Tailwind CSS 4 · Firebase (Auth, Firestore, Cloud Messaging) · PWA.
+
+## Rodando
 
 ```bash
+npm install
+cp .env.example .env.local   # preencha as chaves
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Funcionalidades
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- **Visão anual** (`/year/2026`): 12 meses, dias com destaque preenchidos em vermelho e índice de destaques por mês.
+- **Visão mensal** (`/month/2026/12`): grade ampliada com título do destaque e contagem por status em cada dia.
+- **Painel do dia** (`?dia=2026-12-07`): adicionar, editar, reordenar, excluir com desfazer, filtrar por status, lembrete e destaque do dia (um por dia).
+- **Status**: A fazer, Em andamento, Pausado, Feito.
+- **Google Calendar (opcional)**: em Ajustes, conecte com o Google para importar eventos (mês/ano/dia) e enviar atividades. Sem conexão, o app funciona normalmente.
+- **PWA + notificações**: instalável; lembretes com horário disparam notificação no dispositivo.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Firebase (projeto `calendar-4f8d3`)
 
-## Learn More
+Já configurado: app web, login por email/senha e Google, Firestore com as regras de `firestore.rules`, chave VAPID do Cloud Messaging, Google Calendar API e escopo `calendar.events` na tela de consentimento OAuth.
 
-To learn more about Next.js, take a look at the following resources:
+### Pendente: push com o app fechado
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+O envio pelo servidor (`/api/push/test` e `/api/reminders/dispatch`) usa o Firebase Admin SDK e precisa de uma chave de conta de serviço. A criação de chaves está bloqueada pela política da organização no Google Cloud (`iam.disableServiceAccountKeyCreation`). Enquanto isso, os lembretes funcionam com o app aberto ou em segundo plano.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Para liberar:
 
-## Deploy on Vercel
+1. No Google Cloud, em **IAM e administrador > Políticas da organização**, permita a criação de chaves para o projeto (ou peça ao administrador).
+2. Firebase > Configurações do projeto > Contas de serviço > **Gerar nova chave privada**.
+3. Preencha `FIREBASE_ADMIN_CLIENT_EMAIL` e `FIREBASE_ADMIN_PRIVATE_KEY` em `.env.local`, e defina um `CRON_SECRET`.
+4. Agende uma chamada a cada 5 minutos para `GET /api/reminders/dispatch` com `Authorization: Bearer <CRON_SECRET>` (por exemplo, cron-job.org ou Vercel Cron em plano Pro).
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### Google Calendar e o aviso “app não verificado”
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+O escopo `calendar.events` é sensível. Até o app passar pela verificação do Google, quem conectar verá a tela “o Google não verificou este app” (clicar em *Avançado > Acessar*). O limite é de 100 usuários.
+
+## Estrutura
+
+- `src/app` — rotas (`login`, `(app)/year`, `(app)/month`, `(app)/settings`, `api/*`, manifest e ícones)
+- `src/components` — calendário, painel do dia, ajustes, UI
+- `src/lib` — Firebase, atividades, datas, Google Calendar, push
+- `design-system/MASTER.md` — paleta, tipografia, status e regras de motion
+- `public/sw.js` — service worker (shell offline, push, clique na notificação)

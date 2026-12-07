@@ -1,0 +1,402 @@
+"use client";
+
+import { useId, useState, type FormEvent } from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Bell,
+  CalendarArrowUp,
+  Pencil,
+  Repeat,
+  Star,
+  Trash2,
+} from "lucide-react";
+import { toast } from "sonner";
+import {
+  activityErrorMessage,
+  deleteActivity,
+  deleteRecurringSeries,
+  restoreActivity,
+  updateActivity,
+  type Activity,
+  type ActivityStatus,
+} from "@/lib/activities";
+import { taskColorHex, type TaskColor } from "@/lib/colors";
+import { formatDateTimeLocal, formatReminder } from "@/lib/dates";
+import { Button } from "@/components/ui/button";
+import { ColorPicker } from "@/components/ui/color-picker";
+import { StatusIcon } from "@/components/ui/status-icon";
+import { StatusSelect } from "@/components/ui/status-select";
+
+type Origin = { x: number; y: number };
+
+type Props = {
+  uid: string;
+  activity: Activity;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  calendarEnabled: boolean;
+  onToggleFeatured: (activity: Activity) => void;
+  onMove: (activity: Activity, direction: -1 | 1) => void;
+  onPushToCalendar: (activity: Activity) => void;
+  onCompleted?: (origin: Origin | undefined, accentColor: string | null) => void;
+};
+
+export function ActivityItem({
+  uid,
+  activity,
+  canMoveUp,
+  canMoveDown,
+  calendarEnabled,
+  onToggleFeatured,
+  onMove,
+  onPushToCalendar,
+  onCompleted,
+}: Props) {
+  const [editing, setEditing] = useState(false);
+  const editorId = useId();
+  const done = activity.status === "feito";
+  const accent = taskColorHex(activity.color);
+
+  async function setStatus(status: ActivityStatus, origin?: Origin) {
+    const becomingDone = activity.status !== "feito" && status === "feito";
+    try {
+      await updateActivity(uid, activity, { status });
+      if (becomingDone) {
+        onCompleted?.(origin, accent);
+      }
+    } catch (err) {
+      toast.error(activityErrorMessage(err, "Não foi possível atualizar o status."));
+    }
+  }
+
+  async function remove() {
+    try {
+      await deleteActivity(uid, activity);
+      toast("Atividade excluída", {
+        action: { label: "Desfazer", onClick: () => restoreActivity(uid, activity) },
+      });
+    } catch (err) {
+      toast.error(activityErrorMessage(err, "Não foi possível excluir."));
+    }
+  }
+
+  async function removeSeries() {
+    if (!activity.recurrenceGroupId) return;
+    try {
+      const removed = await deleteRecurringSeries(uid, activity.recurrenceGroupId, activity.date);
+      toast(`${removed} ${removed === 1 ? "evento excluído" : "eventos da série excluídos"}.`);
+    } catch (err) {
+      toast.error(activityErrorMessage(err, "Não foi possível excluir a série."));
+    }
+  }
+
+  return (
+    <li
+      className={`rounded-xl border bg-surface/90 transition-colors duration-150 ${
+        activity.isFeatured
+          ? "border-sceptre/45 shadow-xs"
+          : "border-soil/20 hover-fine:border-soil/35"
+      }`}
+      style={accent ? { boxShadow: `inset 4px 0 0 ${accent}` } : undefined}
+    >
+      <div className="flex items-start gap-3 px-3.5 py-3">
+        <button
+          type="button"
+          onClick={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            setStatus(done ? "a_fazer" : "feito", {
+              x: rect.left + rect.width / 2,
+              y: rect.top + rect.height / 2,
+            });
+          }}
+          aria-label={
+            done
+              ? `Marcar "${activity.title}" como a fazer`
+              : `Marcar "${activity.title}" como feito`
+          }
+          className="pressable mt-0.5 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full"
+        >
+          <StatusIcon status={activity.status} />
+        </button>
+
+        <div className="min-w-0 flex-1">
+          <button
+            type="button"
+            onClick={() => setEditing((v) => !v)}
+            aria-expanded={editing}
+            aria-controls={editorId}
+            className={`block w-full cursor-pointer text-left text-[15px] leading-snug break-words transition-colors duration-150 ${
+              done ? "text-soil/75 line-through decoration-soil/40" : "font-medium text-ink"
+            }`}
+          >
+            {activity.title}
+          </button>
+
+          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-soil">
+            <StatusSelect value={activity.status} onChange={setStatus} size="sm" />
+
+            {activity.recurrenceLabel ? (
+              <span
+                title={`Repete: ${activity.recurrenceLabel}`}
+                className="inline-flex items-center gap-1 rounded-full border border-soil/20 bg-surface px-2 py-0.5 text-[11px] text-ink/85"
+              >
+                <Repeat className="size-3 text-sceptre" aria-hidden="true" />
+                {activity.recurrenceLabel}
+              </span>
+            ) : null}
+
+            {activity.remindAt ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-soil/10 px-2 py-0.5 text-[11px] tabular-nums text-ink/80">
+                <Bell className="size-3" aria-hidden="true" />
+                {formatReminder(activity.remindAt)}
+              </span>
+            ) : null}
+
+            {activity.googleEventId ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-cerulean/70 px-2 py-0.5 text-[11px] text-ink">
+                <CalendarArrowUp className="size-3" aria-hidden="true" />
+                Google
+              </span>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-0.5">
+          <button
+            type="button"
+            onClick={() => onToggleFeatured(activity)}
+            aria-pressed={activity.isFeatured}
+            aria-label={
+              activity.isFeatured ? "Remover destaque do dia" : "Definir como destaque do dia"
+            }
+            title={activity.isFeatured ? "Destaque do dia" : "Destacar no ano"}
+            className={`pressable inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors duration-150 ${
+              activity.isFeatured
+                ? "bg-sceptre/15 text-sceptre"
+                : "text-soil hover-fine:bg-soil/10 hover-fine:text-ink"
+            }`}
+          >
+            <Star
+              className="size-4"
+              fill={activity.isFeatured ? "currentColor" : "none"}
+              aria-hidden="true"
+            />
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditing((open) => !open)}
+            aria-expanded={editing}
+            aria-controls={editorId}
+            aria-label={`Editar “${activity.title}”`}
+            title="Editar evento"
+            className={`pressable inline-flex size-8 cursor-pointer items-center justify-center rounded-lg transition-colors duration-150 ${
+              editing
+                ? "bg-cerulean text-ink"
+                : "text-soil hover-fine:bg-cerulean/60 hover-fine:text-ink"
+            }`}
+          >
+            <Pencil className="size-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={remove}
+            aria-label={`Excluir “${activity.title}”`}
+            title="Excluir"
+            className="pressable inline-flex size-8 cursor-pointer items-center justify-center rounded-lg text-soil transition-colors duration-150 hover-fine:bg-danger/10 hover-fine:text-danger"
+          >
+            <Trash2 className="size-4" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      <div className="accordion-grid" data-open={editing}>
+        <div className="accordion-inner">
+          {editing && (
+            <ActivityEditor
+              id={editorId}
+              uid={uid}
+              activity={activity}
+              canMoveUp={canMoveUp}
+              canMoveDown={canMoveDown}
+              calendarEnabled={calendarEnabled}
+              onClose={() => setEditing(false)}
+              onMove={onMove}
+              onRemove={remove}
+              onRemoveSeries={activity.recurrenceGroupId ? removeSeries : undefined}
+              onPushToCalendar={onPushToCalendar}
+            />
+          )}
+        </div>
+      </div>
+    </li>
+  );
+}
+
+type EditorProps = {
+  id: string;
+  uid: string;
+  activity: Activity;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  calendarEnabled: boolean;
+  onClose: () => void;
+  onMove: (activity: Activity, direction: -1 | 1) => void;
+  onRemove: () => void;
+  onRemoveSeries?: () => void;
+  onPushToCalendar: (activity: Activity) => void;
+};
+
+function ActivityEditor({
+  id,
+  uid,
+  activity,
+  canMoveUp,
+  canMoveDown,
+  calendarEnabled,
+  onClose,
+  onMove,
+  onRemove,
+  onRemoveSeries,
+  onPushToCalendar,
+}: EditorProps) {
+  const [title, setTitle] = useState(activity.title);
+  const [notes, setNotes] = useState(activity.notes ?? "");
+  const [remind, setRemind] = useState(
+    activity.remindAt ? formatDateTimeLocal(activity.remindAt) : "",
+  );
+  const [color, setColor] = useState<TaskColor | null>(activity.color ?? null);
+  const [saving, setSaving] = useState(false);
+
+  async function onColorChange(nextColor: TaskColor | null) {
+    setColor(nextColor);
+    try {
+      await updateActivity(uid, activity, { color: nextColor });
+    } catch (err) {
+      toast.error(activityErrorMessage(err, "Não foi possível mudar a cor."));
+    }
+  }
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (!title.trim()) {
+      toast.error("O título não pode ficar em branco.");
+      return;
+    }
+    setSaving(true);
+    try {
+      await updateActivity(uid, activity, {
+        title: title.trim(),
+        notes: notes.trim(),
+        color,
+        remindAt: remind ? new Date(remind).getTime() : null,
+      });
+      toast.success("Alterações salvas.");
+      onClose();
+    } catch (err) {
+      toast.error(activityErrorMessage(err, "Não foi possível salvar."));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form
+      id={id}
+      onSubmit={onSubmit}
+      className="space-y-3.5 border-t border-soil/15 bg-paper/45 px-3.5 pt-3.5 pb-3.5"
+    >
+      <div className="space-y-1">
+        <label htmlFor={`${id}-title`} className="text-xs font-medium text-soil">
+          Título
+        </label>
+        <input
+          id={`${id}-title`}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          className={fieldClass}
+          required
+          autoComplete="off"
+        />
+      </div>
+
+      <ColorPicker value={color} onChange={onColorChange} label="Cor do evento" />
+
+      <div className="space-y-1">
+        <label htmlFor={`${id}-notes`} className="text-xs font-medium text-soil">
+          Notas
+        </label>
+        <textarea
+          id={`${id}-notes`}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          rows={3}
+          className={`${fieldClass} h-auto resize-y py-2 leading-relaxed`}
+          placeholder="Detalhes, links, próximos passos…"
+        />
+      </div>
+
+      <div className="space-y-1">
+        <label htmlFor={`${id}-remind`} className="text-xs font-medium text-soil">
+          Lembrete
+        </label>
+        <input
+          id={`${id}-remind`}
+          type="datetime-local"
+          value={remind}
+          onChange={(e) => setRemind(e.target.value)}
+          className={fieldClass}
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+        <Button type="submit" variant="primary" size="sm" disabled={saving}>
+          {saving ? "Salvando…" : "Salvar"}
+        </Button>
+        <Button variant="secondary" size="sm" onClick={onClose}>
+          Cancelar
+        </Button>
+        <span className="mx-0.5 h-5 w-px bg-soil/20" aria-hidden="true" />
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => onMove(activity, -1)}
+          disabled={!canMoveUp}
+          aria-label="Mover para cima"
+        >
+          <ArrowUp className="size-4" aria-hidden="true" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => onMove(activity, 1)}
+          disabled={!canMoveDown}
+          aria-label="Mover para baixo"
+        >
+          <ArrowDown className="size-4" aria-hidden="true" />
+        </Button>
+        {calendarEnabled && (
+          <Button variant="ghost" size="sm" onClick={() => onPushToCalendar(activity)}>
+            <CalendarArrowUp className="size-4" aria-hidden="true" />
+            {activity.googleEventId ? "Atualizar no Google" : "Enviar ao Google"}
+          </Button>
+        )}
+        <div className="ml-auto flex items-center gap-1">
+          {onRemoveSeries && (
+            <Button variant="danger" size="sm" onClick={onRemoveSeries}>
+              <Repeat className="size-3.5" aria-hidden="true" />
+              Excluir série
+            </Button>
+          )}
+          <Button variant="danger" size="sm" onClick={onRemove}>
+            <Trash2 className="size-4" aria-hidden="true" />
+            Excluir
+          </Button>
+        </div>
+      </div>
+    </form>
+  );
+}
+
+const fieldClass =
+  "h-10 w-full rounded-lg border border-soil/30 bg-surface px-3 text-sm text-ink placeholder:text-soil/60 transition-colors duration-150 focus:border-sceptre focus:outline-none focus-visible:ring-2 focus-visible:ring-sceptre/25";

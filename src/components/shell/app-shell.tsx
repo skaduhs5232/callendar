@@ -1,0 +1,211 @@
+"use client";
+
+import Link from "next/link";
+import { useParams, usePathname } from "next/navigation";
+import { startTransition, Suspense, useEffect, useState, type ReactNode } from "react";
+import { CalendarDays, LogOut, Plus, Settings } from "lucide-react";
+import { toast } from "sonner";
+import { useAuth } from "@/lib/auth-context";
+import { useActivitiesInRange } from "@/lib/activities";
+import { nextDayKey, parseMonth, parseYear, todayKey, type DateKey } from "@/lib/dates";
+import { listenForeground, registerServiceWorker, scheduleLocalReminders } from "@/lib/push";
+import { QuickAddModal } from "@/components/day/quick-add-modal";
+import { ThemeSelector } from "./theme-selector";
+
+export function AppShell({ children }: { children: ReactNode }) {
+  return (
+    <div className="app-ambient-bg flex min-h-dvh flex-col">
+      <div
+        className="h-1 bg-gradient-to-r from-sceptre via-accent to-sceptre"
+        aria-hidden="true"
+      />
+      <a
+        href="#conteudo"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-md focus:bg-ink focus:px-4 focus:py-2 focus:text-sm focus:text-paper"
+      >
+        Pular para o conteúdo
+      </a>
+      <header className="sticky top-0 z-30 border-b border-soil/15 bg-paper/85 backdrop-blur-md pt-[env(safe-area-inset-top)]">
+        <div className="mx-auto flex h-16 max-w-7xl items-center gap-2.5 px-4 sm:gap-4 sm:px-8">
+          <Link
+            href="/"
+            className="pressable group inline-flex items-center gap-2.5 rounded-lg pr-1"
+          >
+            <span className="inline-flex size-8 items-center justify-center rounded-lg bg-sceptre text-on-sceptre shadow-xs transition-transform duration-150 group-hover-fine:scale-105">
+              <CalendarDays className="size-4" aria-hidden="true" />
+            </span>
+            <span className="font-serif text-xl italic tracking-tight text-ink">
+              Calendário
+            </span>
+          </Link>
+
+          <Suspense
+            fallback={
+              <div
+                aria-hidden="true"
+                className="ml-1 h-8 w-28 rounded-lg border border-soil/15 bg-surface/50 sm:ml-4"
+              />
+            }
+          >
+            <ViewSwitcher />
+          </Suspense>
+
+          <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+            <Suspense fallback={<ThemeSelector />}>
+              <HeaderActions />
+            </Suspense>
+          </div>
+        </div>
+      </header>
+      <main id="conteudo" className="flex-1 pb-[env(safe-area-inset-bottom)]">
+        {children}
+      </main>
+    </div>
+  );
+}
+
+function HeaderActions() {
+  const { user, signOut } = useAuth();
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [initialDay, setInitialDay] = useState<DateKey>("2026-01-01");
+
+  function openQuickAdd() {
+    const params = new URLSearchParams(window.location.search);
+    const paramDay = params.get("dia");
+    const target = paramDay && /^\d{4}-\d{2}-\d{2}$/.test(paramDay) ? paramDay : todayKey();
+    setInitialDay(target);
+    setQuickAddOpen(true);
+  }
+
+  return (
+    <>
+      {user && (
+        <button
+          type="button"
+          onClick={openQuickAdd}
+          aria-label="Novo evento"
+          className="pressable inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-sceptre px-3 text-xs font-medium text-on-sceptre shadow-xs transition-[filter,transform] duration-150 hover-fine:brightness-110"
+        >
+          <Plus className="size-4 shrink-0" aria-hidden="true" />
+          <span className="hidden sm:inline">Novo evento</span>
+        </button>
+      )}
+
+      <ThemeSelector />
+
+      <Link
+        href="/settings"
+        aria-label="Ajustes"
+        title="Ajustes"
+        className="pressable inline-flex size-9 items-center justify-center rounded-lg border border-soil/25 bg-surface/85 text-ink/80 transition-colors duration-150 hover-fine:border-soil/45 hover-fine:bg-surface hover-fine:text-ink"
+      >
+        <Settings className="size-[18px]" aria-hidden="true" />
+      </Link>
+
+      {user && (
+        <>
+          <span
+            className="hidden max-w-36 truncate rounded-full border border-soil/20 bg-surface/75 px-2.5 py-1 text-xs text-ink/85 md:inline"
+            translate="no"
+          >
+            {user.displayName || user.email}
+          </span>
+          <button
+            type="button"
+            onClick={() => signOut()}
+            aria-label="Sair"
+            title="Sair"
+            className="pressable inline-flex size-9 cursor-pointer items-center justify-center rounded-lg text-ink/80 transition-colors duration-150 hover-fine:bg-soil/10 hover-fine:text-ink"
+          >
+            <LogOut className="size-[18px]" aria-hidden="true" />
+          </button>
+          <ReminderRuntime uid={user.uid} />
+          <QuickAddModal
+            open={quickAddOpen}
+            user={user}
+            initialDay={initialDay}
+            onClose={() => setQuickAddOpen(false)}
+          />
+        </>
+      )}
+    </>
+  );
+}
+
+function ViewSwitcher() {
+  const pathname = usePathname();
+  const params = useParams<{ year?: string; month?: string }>();
+  const [fallbackPeriod, setFallbackPeriod] = useState<{ year: number; month: number }>({
+    year: 2026,
+    month: 1,
+  });
+
+  useEffect(() => {
+    const now = new Date();
+    startTransition(() => {
+      setFallbackPeriod({ year: now.getFullYear(), month: now.getMonth() + 1 });
+    });
+  }, []);
+
+  const year = parseYear(params.year) ?? fallbackPeriod.year;
+  const month =
+    parseMonth(params.month) ?? (year === fallbackPeriod.year ? fallbackPeriod.month : 1);
+
+  const isYear = pathname.startsWith("/year");
+  const isMonth = pathname.startsWith("/month");
+
+  const items = [
+    { href: `/month/${year}/${month}`, label: "Mês", active: isMonth },
+    { href: `/year/${year}`, label: "Ano", active: isYear },
+  ];
+
+  return (
+    <nav
+      aria-label="Visualização"
+      className="relative ml-1 flex rounded-lg border border-soil/25 bg-surface/80 p-0.5 sm:ml-4"
+    >
+      {items.map((item) => (
+        <Link
+          key={item.label}
+          href={item.href}
+          aria-current={item.active ? "page" : undefined}
+          className={`pressable relative z-10 rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors duration-150 ${
+            item.active
+              ? "bg-sceptre text-on-sceptre shadow-2xs"
+              : "text-ink/80 hover-fine:text-ink"
+          }`}
+        >
+          {item.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+function ReminderRuntime({ uid }: { uid: string }) {
+  const [today, setToday] = useState<DateKey | null>(null);
+
+  useEffect(() => {
+    startTransition(() => setToday(todayKey()));
+  }, []);
+
+  const rangeStart = today ?? "2026-01-01";
+  const rangeEnd = today ? nextDayKey(today) : "2026-01-01";
+  const { activities } = useActivitiesInRange(today ? uid : undefined, rangeStart, rangeEnd);
+
+  useEffect(() => {
+    registerServiceWorker().catch(() => undefined);
+    let unsubscribe: (() => void) | undefined;
+    listenForeground(({ title, body }) => toast(title, { description: body }))
+      .then((fn) => (unsubscribe = fn))
+      .catch(() => undefined);
+    return () => unsubscribe?.();
+  }, []);
+
+  useEffect(() => {
+    if (!today) return;
+    return scheduleLocalReminders(activities);
+  }, [activities, today]);
+
+  return null;
+}

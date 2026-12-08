@@ -34,6 +34,17 @@ function applyThemeToDom(id: ThemeId) {
   document.documentElement.dataset.theme = id;
   const meta = getTheme(id);
   document.documentElement.style.colorScheme = meta.scheme;
+  // A barra do navegador (mobile/PWA) acompanha o fundo do tema.
+  const paper = getComputedStyle(document.documentElement).getPropertyValue("--theme-paper").trim();
+  if (paper) {
+    let tag = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (!tag) {
+      tag = document.createElement("meta");
+      tag.name = "theme-color";
+      document.head.appendChild(tag);
+    }
+    tag.content = paper;
+  }
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {

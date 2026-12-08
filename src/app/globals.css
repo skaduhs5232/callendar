@@ -36,6 +36,13 @@
   }
 }
 
+/* Alvos de toque maiores em telas sensíveis ao toque */
+@custom-variant coarse {
+  @media (pointer: coarse) {
+    @slot;
+  }
+}
+
 /* =========================================================
    Multi-Theme Tokens (Default: Aurora Tropical)
    ========================================================= */
@@ -210,6 +217,42 @@
 
 html {
   -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* Sem rubber-band no desktop; no toque mantém o pull-to-refresh nativo */
+@media (pointer: fine) {
+  html {
+    overscroll-behavior: none;
+  }
+}
+
+/* Remove o atraso de double-tap zoom em controles */
+a,
+button,
+input,
+select,
+textarea,
+label,
+summary,
+[role="button"],
+[role="tab"],
+[role="radio"] {
+  touch-action: manipulation;
+}
+
+body {
+  overflow-x: clip;
+}
+
+/* iOS dá zoom ao focar campos com fonte < 16px: em telas de toque, 16px no mínimo */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
+  select,
+  textarea {
+    font-size: max(16px, 1em);
+  }
 }
 
 body {
@@ -371,6 +414,23 @@ body {
   min-height: 0;
 }
 
+/* Quick add: bottom sheet no celular, modal central a partir de sm */
+@media (max-width: 639.98px) {
+  .quick-add-popup {
+    transition:
+      opacity 200ms var(--ease-out),
+      transform 320ms var(--ease-drawer);
+  }
+  .quick-add-popup[data-starting-style],
+  .quick-add-popup[data-ending-style] {
+    opacity: 1;
+    transform: translateY(100%);
+  }
+  .quick-add-popup[data-ending-style] {
+    transition-duration: 220ms;
+  }
+}
+
 /* Day side/bottom drawer */
 .day-panel {
   transform: translateY(100%);
@@ -390,6 +450,117 @@ body {
   .day-panel {
     transform: translateX(100%);
   }
+}
+
+/* Troca de visão do painel do dia (Kanban ⇄ Lista) */
+@keyframes view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.view-enter {
+  animation: view-enter 240ms var(--ease-out) both;
+}
+
+/* Segmented control: indicador deslizante */
+.segmented-thumb {
+  transition: transform 260ms var(--ease-drawer);
+  will-change: transform;
+}
+
+/* ===================== Kanban ===================== */
+@keyframes kanban-col-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.kanban-column {
+  animation: kanban-col-enter 300ms var(--ease-out) both;
+  animation-delay: var(--stagger-delay, 0ms);
+  transition:
+    background-color 180ms var(--ease-out),
+    border-color 180ms var(--ease-out),
+    box-shadow 180ms var(--ease-out);
+}
+.kanban-column[data-highlighted] {
+  background-color: color-mix(in srgb, var(--color-cerulean) 55%, transparent);
+  border-color: color-mix(in srgb, var(--color-sceptre) 40%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-sceptre) 18%, transparent);
+}
+.kanban-empty {
+  transition:
+    border-color 180ms var(--ease-out),
+    color 180ms var(--ease-out);
+}
+.kanban-column[data-highlighted] .kanban-empty {
+  border-color: color-mix(in srgb, var(--color-sceptre) 55%, transparent);
+  color: var(--color-sceptre);
+}
+
+.kanban-card-slot {
+  touch-action: manipulation;
+  will-change: transform;
+}
+.kanban-card-slot[data-dragging] {
+  pointer-events: none;
+}
+.kanban-card-slot[data-dragging] .kanban-card {
+  border-style: dashed;
+  box-shadow: none !important;
+}
+@media (pointer: coarse) {
+  .kanban-card-slot {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+
+@keyframes kanban-lift {
+  from {
+    transform: rotate(0deg) scale(1);
+  }
+  to {
+    transform: rotate(1.25deg) scale(1.03);
+  }
+}
+.kanban-card-lifted {
+  cursor: grabbing;
+  transform: rotate(1.25deg) scale(1.03);
+  animation: kanban-lift 180ms var(--ease-out);
+  border-radius: 0.75rem;
+  box-shadow:
+    0 18px 40px -12px rgba(0, 0, 0, 0.28),
+    0 4px 10px -4px rgba(0, 0, 0, 0.12);
+}
+
+/* Durante o arraste o trilho do celular não "puxa" para o snap */
+.kanban-rail[data-dragging] {
+  scroll-snap-type: none;
+}
+.kanban-rail {
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.kanban-rail::-webkit-scrollbar {
+  display: none;
+}
+
+body.is-dragging,
+body.is-dragging * {
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: grabbing;
 }
 
 /* Non-uniform micro-stagger entrance for month cards (max ~240ms total) */
@@ -439,6 +610,15 @@ body {
 }
 
 /* Reduced motion: keep gentle opacity/color cues, remove vestibular movement */
+@keyframes view-enter-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pressable:active:not(:disabled) {
     transform: none;
@@ -446,13 +626,27 @@ body {
   .base-popover[data-starting-style],
   .base-popover[data-ending-style],
   .base-dialog-popup[data-starting-style],
-  .base-dialog-popup[data-ending-style] {
+  .base-dialog-popup[data-ending-style],
+  .quick-add-popup[data-starting-style],
+  .quick-add-popup[data-ending-style] {
     transform: none;
+    opacity: 0;
   }
   .stagger-card,
   .celebrate-banner,
-  .status-check-path {
+  .status-check-path,
+  .kanban-column,
+  .kanban-card-lifted {
     animation: none;
+  }
+  .view-enter {
+    animation: view-enter-fade 160ms ease both;
+  }
+  .kanban-card-lifted {
+    transform: none;
+  }
+  .segmented-thumb {
+    transition-duration: 0ms;
   }
   .accordion-grid {
     transition: opacity 150ms ease;

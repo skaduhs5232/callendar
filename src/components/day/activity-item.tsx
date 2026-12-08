@@ -28,43 +28,23 @@ import { ColorPicker } from "@/components/ui/color-picker";
 import { StatusIcon } from "@/components/ui/status-icon";
 import { StatusSelect } from "@/components/ui/status-select";
 
-type Origin = { x: number; y: number };
+export type Origin = { x: number; y: number };
 
-type Props = {
-  uid: string;
-  activity: Activity;
-  canMoveUp: boolean;
-  canMoveDown: boolean;
-  calendarEnabled: boolean;
-  onToggleFeatured: (activity: Activity) => void;
-  onMove: (activity: Activity, direction: -1 | 1) => void;
-  onPushToCalendar: (activity: Activity) => void;
-  onCompleted?: (origin: Origin | undefined, accentColor: string | null) => void;
-};
+export type CompletedHandler = (origin: Origin | undefined, accentColor: string | null) => void;
 
-export function ActivityItem({
-  uid,
-  activity,
-  canMoveUp,
-  canMoveDown,
-  calendarEnabled,
-  onToggleFeatured,
-  onMove,
-  onPushToCalendar,
-  onCompleted,
-}: Props) {
-  const [editing, setEditing] = useState(false);
-  const editorId = useId();
-  const done = activity.status === "feito";
+/** Ações compartilhadas entre o item da lista e o card do Kanban. */
+export function useActivityActions(
+  uid: string,
+  activity: Activity,
+  onCompleted?: CompletedHandler,
+) {
   const accent = taskColorHex(activity.color);
 
   async function setStatus(status: ActivityStatus, origin?: Origin) {
     const becomingDone = activity.status !== "feito" && status === "feito";
     try {
       await updateActivity(uid, activity, { status });
-      if (becomingDone) {
-        onCompleted?.(origin, accent);
-      }
+      if (becomingDone) onCompleted?.(origin, accent);
     } catch (err) {
       toast.error(activityErrorMessage(err, "Não foi possível atualizar o status."));
     }
@@ -91,6 +71,51 @@ export function ActivityItem({
     }
   }
 
+  return {
+    accent,
+    setStatus,
+    remove,
+    removeSeries: activity.recurrenceGroupId ? removeSeries : undefined,
+  };
+}
+
+export function centerOf(el: Element): Origin {
+  const rect = el.getBoundingClientRect();
+  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+}
+
+type Props = {
+  uid: string;
+  activity: Activity;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  calendarEnabled: boolean;
+  onToggleFeatured: (activity: Activity) => void;
+  onMove: (activity: Activity, direction: -1 | 1) => void;
+  onPushToCalendar: (activity: Activity) => void;
+  onCompleted?: CompletedHandler;
+};
+
+export function ActivityItem({
+  uid,
+  activity,
+  canMoveUp,
+  canMoveDown,
+  calendarEnabled,
+  onToggleFeatured,
+  onMove,
+  onPushToCalendar,
+  onCompleted,
+}: Props) {
+  const [editing, setEditing] = useState(false);
+  const editorId = useId();
+  const done = activity.status === "feito";
+  const { accent, setStatus, remove, removeSeries } = useActivityActions(
+    uid,
+    activity,
+    onCompleted,
+  );
+
   return (
     <li
       className={`rounded-xl border bg-surface/90 transition-colors duration-150 ${
@@ -103,19 +128,13 @@ export function ActivityItem({
       <div className="flex items-start gap-3 px-3.5 py-3">
         <button
           type="button"
-          onClick={(e) => {
-            const rect = e.currentTarget.getBoundingClientRect();
-            setStatus(done ? "a_fazer" : "feito", {
-              x: rect.left + rect.width / 2,
-              y: rect.top + rect.height / 2,
-            });
-          }}
+          onClick={(e) => setStatus(done ? "a_fazer" : "feito", centerOf(e.currentTarget))}
           aria-label={
             done
               ? `Marcar "${activity.title}" como a fazer`
               : `Marcar "${activity.title}" como feito`
           }
-          className="pressable mt-0.5 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full"
+          className="pressable -m-1 mt-[-2px] inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full coarse:size-10"
         >
           <StatusIcon status={activity.status} />
         </button>
@@ -171,7 +190,7 @@ export function ActivityItem({
               activity.isFeatured ? "Remover destaque do dia" : "Definir como destaque do dia"
             }
             title={activity.isFeatured ? "Destaque do dia" : "Destacar no ano"}
-            className={`pressable inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors duration-150 ${
+            className={`pressable inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors coarse:size-10 duration-150 ${
               activity.isFeatured
                 ? "bg-sceptre/15 text-sceptre"
                 : "text-soil hover-fine:bg-soil/10 hover-fine:text-ink"
@@ -190,7 +209,7 @@ export function ActivityItem({
             aria-controls={editorId}
             aria-label={`Editar “${activity.title}”`}
             title="Editar evento"
-            className={`pressable inline-flex size-8 cursor-pointer items-center justify-center rounded-lg transition-colors duration-150 ${
+            className={`pressable inline-flex size-8 cursor-pointer items-center justify-center rounded-lg coarse:size-10 transition-colors duration-150 ${
               editing
                 ? "bg-cerulean text-ink"
                 : "text-soil hover-fine:bg-cerulean/60 hover-fine:text-ink"
@@ -203,7 +222,7 @@ export function ActivityItem({
             onClick={remove}
             aria-label={`Excluir “${activity.title}”`}
             title="Excluir"
-            className="pressable inline-flex size-8 cursor-pointer items-center justify-center rounded-lg text-soil transition-colors duration-150 hover-fine:bg-danger/10 hover-fine:text-danger"
+            className="pressable inline-flex size-8 cursor-pointer items-center justify-center rounded-lg coarse:size-10 text-soil transition-colors duration-150 hover-fine:bg-danger/10 hover-fine:text-danger"
           >
             <Trash2 className="size-4" aria-hidden="true" />
           </button>
@@ -223,7 +242,7 @@ export function ActivityItem({
               onClose={() => setEditing(false)}
               onMove={onMove}
               onRemove={remove}
-              onRemoveSeries={activity.recurrenceGroupId ? removeSeries : undefined}
+              onRemoveSeries={removeSeries}
               onPushToCalendar={onPushToCalendar}
             />
           )}
@@ -235,6 +254,7 @@ export function ActivityItem({
 
 type EditorProps = {
   id: string;
+  showReorder?: boolean;
   uid: string;
   activity: Activity;
   canMoveUp: boolean;
@@ -247,8 +267,9 @@ type EditorProps = {
   onPushToCalendar: (activity: Activity) => void;
 };
 
-function ActivityEditor({
+export function ActivityEditor({
   id,
+  showReorder = true,
   uid,
   activity,
   canMoveUp,
@@ -356,32 +377,36 @@ function ActivityEditor({
         <Button variant="secondary" size="sm" onClick={onClose}>
           Cancelar
         </Button>
-        <span className="mx-0.5 h-5 w-px bg-soil/20" aria-hidden="true" />
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => onMove(activity, -1)}
-          disabled={!canMoveUp}
-          aria-label="Mover para cima"
-        >
-          <ArrowUp className="size-4" aria-hidden="true" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => onMove(activity, 1)}
-          disabled={!canMoveDown}
-          aria-label="Mover para baixo"
-        >
-          <ArrowDown className="size-4" aria-hidden="true" />
-        </Button>
+        {showReorder && (
+          <>
+            <span className="mx-0.5 h-5 w-px bg-soil/20" aria-hidden="true" />
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => onMove(activity, -1)}
+              disabled={!canMoveUp}
+              aria-label="Mover para cima"
+            >
+              <ArrowUp className="size-4" aria-hidden="true" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => onMove(activity, 1)}
+              disabled={!canMoveDown}
+              aria-label="Mover para baixo"
+            >
+              <ArrowDown className="size-4" aria-hidden="true" />
+            </Button>
+          </>
+        )}
         {calendarEnabled && (
           <Button variant="ghost" size="sm" onClick={() => onPushToCalendar(activity)}>
             <CalendarArrowUp className="size-4" aria-hidden="true" />
             {activity.googleEventId ? "Atualizar no Google" : "Enviar ao Google"}
           </Button>
         )}
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
           {onRemoveSeries && (
             <Button variant="danger" size="sm" onClick={onRemoveSeries}>
               <Repeat className="size-3.5" aria-hidden="true" />
@@ -399,4 +424,4 @@ function ActivityEditor({
 }
 
 const fieldClass =
-  "h-10 w-full rounded-lg border border-soil/30 bg-surface px-3 text-sm text-ink placeholder:text-soil/60 transition-colors duration-150 focus:border-sceptre focus:outline-none focus-visible:ring-2 focus-visible:ring-sceptre/25";
+  "h-10 w-full min-w-0 rounded-lg border border-soil/30 bg-surface px-3 text-base sm:text-sm text-ink placeholder:text-soil/60 transition-colors duration-150 focus:border-sceptre focus:outline-none focus-visible:ring-2 focus-visible:ring-sceptre/25";

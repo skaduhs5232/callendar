@@ -101,8 +101,8 @@ export function RecurrencePicker({ startDate, value, onChange }: Props) {
           </Select.Trigger>
 
           <Select.Portal>
-            <Select.Positioner sideOffset={6} align="end" className="z-[95]">
-              <Select.Popup className="base-popover custom-scrollbar max-h-72 w-64 overflow-y-auto rounded-xl border border-soil/25 bg-surface-elevated p-1.5 shadow-xl ring-1 ring-ink/10 outline-none">
+            <Select.Positioner sideOffset={6} align="end" collisionPadding={8} className="z-[95]">
+              <Select.Popup className="base-popover custom-scrollbar max-h-72 w-64 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-soil/25 bg-surface-elevated p-1.5 shadow-xl ring-1 ring-ink/10 outline-none">
                 <Select.List className="space-y-0.5">
                   {presetOptions.map((opt) => (
                     <Select.Item

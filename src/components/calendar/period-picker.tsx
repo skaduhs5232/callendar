@@ -39,10 +39,10 @@ export function PeriodPicker({ year, monthIndex, label }: Props) {
       </Popover.Trigger>
 
       <Popover.Portal>
-        <Popover.Positioner sideOffset={8} align="start" className="z-[90]">
+        <Popover.Positioner sideOffset={8} align="start" collisionPadding={8} className="z-[90]">
           <Popover.Popup
             aria-label="Selecionar mês e ano"
-            className="base-popover w-72 rounded-xl border border-soil/25 bg-surface-elevated p-3 shadow-xl ring-1 ring-ink/10 outline-none"
+            className="base-popover w-72 max-w-[calc(100vw-1rem)] rounded-xl border border-soil/25 bg-surface-elevated p-3 shadow-xl ring-1 ring-ink/10 outline-none"
           >
             <div className="mb-3 flex items-center justify-between border-b border-soil/15 pb-2.5">
               <button

@@ -37,7 +37,7 @@ function pillStyle(status: ActivityStatus) {
 
 export function StatusSelect({ value, onChange, size = "sm", disabled = false }: Props) {
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const padding = size === "sm" ? "h-6 px-2.5 text-xs gap-1.5" : "h-10 px-3 text-sm gap-2";
+  const padding = size === "sm" ? "h-6 px-2.5 text-xs gap-1.5 coarse:h-8 coarse:px-3" : "h-10 px-3 text-sm gap-2";
 
   return (
     <Select.Root
@@ -72,8 +72,8 @@ export function StatusSelect({ value, onChange, size = "sm", disabled = false }:
       </Select.Trigger>
 
       <Select.Portal>
-        <Select.Positioner sideOffset={6} align="start" className="z-[90]">
-          <Select.Popup className="base-popover custom-scrollbar max-h-72 w-56 overflow-y-auto rounded-xl border border-soil/25 bg-surface-elevated p-1.5 shadow-xl ring-1 ring-ink/10 outline-none">
+        <Select.Positioner sideOffset={6} align="start" collisionPadding={8} className="z-[90]">
+          <Select.Popup className="base-popover custom-scrollbar max-h-72 w-56 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-soil/25 bg-surface-elevated p-1.5 shadow-xl ring-1 ring-ink/10 outline-none">
             <Select.List className="space-y-0.5">
               {STATUSES.map((status) => (
                 <Select.Item

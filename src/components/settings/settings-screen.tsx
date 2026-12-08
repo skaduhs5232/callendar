@@ -22,12 +22,12 @@ export function SettingsScreen() {
   if (!user) return null;
 
   return (
-    <div className="mx-auto max-w-3xl px-4 pt-10 pb-24 sm:px-8 sm:pt-14">
+    <div className="mx-auto max-w-3xl px-4 pt-8 pb-[max(6rem,env(safe-area-inset-bottom))] sm:px-8 sm:pt-14">
       <header className="mb-10 border-b border-soil/15 pb-8">
         <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-sceptre">
           Preferências
         </p>
-        <h1 className="mt-2 font-serif text-[48px] leading-none text-ink sm:text-[60px]">
+        <h1 className="mt-2 font-serif text-[40px] leading-none text-balance text-ink min-[400px]:text-[48px] sm:text-[60px]">
           Ajustes
         </h1>
       </header>
@@ -64,8 +64,8 @@ function Section({
 }) {
   return (
     <section aria-labelledby={id} className="border-b border-soil/15 py-8">
-      <div className="flex items-start justify-between gap-6">
-        <div className="max-w-lg">
+      <div className="flex items-start justify-between gap-4 sm:gap-6">
+        <div className="min-w-0 max-w-lg">
           <h2 id={id} className="font-serif text-2xl text-ink">
             {title}
           </h2>

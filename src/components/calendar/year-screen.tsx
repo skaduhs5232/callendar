@@ -68,7 +68,7 @@ export function YearScreen() {
   const pct = activities.length > 0 ? Math.round((doneCount / activities.length) * 100) : 0;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pt-5 pb-16 sm:px-8 sm:pt-6">
+    <div className="mx-auto max-w-7xl px-3 pt-4 pb-16 min-[400px]:px-4 sm:px-8 sm:pt-6 2xl:max-w-[96rem]">
       <header className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-soil/15 pb-5">
         <div>
           <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.22em] text-sceptre">
@@ -114,7 +114,7 @@ export function YearScreen() {
         </p>
       )}
 
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4 2xl:gap-6">
         {Array.from({ length: 12 }, (_, m) => (
           <MonthBlock
             key={m}
@@ -159,7 +159,7 @@ function MonthBlock({ year, monthIndex, byDate, today, selected, onSelect }: Mon
       id={`month-card-${monthIndex}`}
       aria-labelledby={`m-${monthIndex}`}
       style={{ ["--stagger-delay" as string]: `${STAGGER_MS[monthIndex] ?? 120}ms` }}
-      className={`stagger-card scroll-mt-24 rounded-2xl border bg-surface/85 p-4 shadow-2xs transition-colors duration-150 ${
+      className={`stagger-card scroll-mt-24 rounded-2xl border bg-surface/85 p-3 shadow-2xs min-[400px]:p-4 transition-colors duration-150 ${
         isCurrent ? "border-sceptre/40 ring-1 ring-sceptre/15" : "border-soil/15 hover-fine:border-soil/30"
       }`}
     >
@@ -190,7 +190,7 @@ function MonthBlock({ year, monthIndex, byDate, today, selected, onSelect }: Mon
           </span>
         ))}
       </div>
-      <div className="grid min-h-[202px] auto-rows-[2rem] grid-cols-7 gap-y-0.5">
+      <div className="grid min-h-[15.5rem] auto-rows-[2.5rem] grid-cols-7 gap-y-0.5 sm:min-h-[202px] sm:auto-rows-[2rem]">
         {days.map((d) => {
           const key = toKey(d);
           if (!isSameMonth(d, first)) return <span key={key} aria-hidden="true" />;
@@ -214,7 +214,7 @@ function MonthBlock({ year, monthIndex, byDate, today, selected, onSelect }: Mon
               onClick={() => onSelect(key)}
               aria-label={label}
               title={featured?.title}
-              className={`pressable relative mx-auto flex size-8 cursor-pointer items-center justify-center rounded-full text-[13px] tabular-nums transition-colors duration-150 ${
+              className={`pressable relative mx-auto flex size-[min(2.25rem,11vw)] cursor-pointer items-center justify-center rounded-full tabular-nums text-sm sm:size-8 sm:text-[13px] transition-colors duration-150 ${
                 featured
                   ? "bg-sceptre font-medium text-on-sceptre shadow-2xs"
                   : isSelected

@@ -7,14 +7,14 @@ export const metadata: Metadata = { title: "Entrar" };
 export default function LoginPage() {
   return (
     <main className="app-ambient-bg grid min-h-dvh lg:grid-cols-[1.15fr_1fr]">
-      <section className="relative flex flex-col justify-between border-b border-soil/15 px-6 py-8 sm:px-12 sm:py-12 lg:border-r lg:border-b-0">
-        <div className="flex items-baseline justify-between text-[11px] uppercase tracking-[0.22em] text-soil">
+      <section className="relative flex flex-col justify-between border-b border-soil/15 px-5 pt-[max(2rem,env(safe-area-inset-top))] pb-8 min-[400px]:px-6 sm:px-12 sm:py-12 lg:border-r lg:border-b-0">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-[11px] uppercase tracking-[0.22em] text-soil">
           <span>Calendário</span>
           <span>Planejamento de atividades</span>
         </div>
 
-        <div className="my-14 max-w-xl lg:my-0">
-          <h1 className="font-serif text-[44px] leading-[1.02] tracking-[-0.01em] text-balance text-ink sm:text-[64px]">
+        <div className="my-10 max-w-xl sm:my-14 lg:my-0">
+          <h1 className="font-serif text-[36px] leading-[1.02] min-[400px]:text-[44px] tracking-[-0.01em] text-balance text-ink sm:text-[64px]">
             O ano inteiro, <em className="text-sceptre">um dia</em> de cada vez.
           </h1>
           <p className="mt-6 max-w-md text-[15px] leading-relaxed text-soil text-pretty">
@@ -26,7 +26,7 @@ export default function LoginPage() {
         <MiniMonth />
       </section>
 
-      <section className="flex items-center justify-center px-6 py-12 sm:px-12">
+      <section className="flex items-center justify-center px-5 pt-10 pb-[max(3rem,env(safe-area-inset-bottom))] min-[400px]:px-6 sm:px-12 sm:py-12">
         <Suspense fallback={<div className="h-[440px] w-full max-w-sm" aria-hidden="true" />}>
           <LoginScreen />
         </Suspense>

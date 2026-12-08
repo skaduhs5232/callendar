@@ -26,7 +26,7 @@ export function ThemeSelector() {
       <Popover.Trigger
         aria-label={`Escolher tema (atual: ${themeMeta.name})`}
         title={`Tema: ${themeMeta.name}`}
-        className="pressable inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-soil/25 bg-surface/85 px-2.5 text-xs font-medium text-ink transition-colors duration-150 hover-fine:border-soil/45 hover-fine:bg-surface data-[popup-open]:border-sceptre/50 data-[popup-open]:bg-cerulean/60"
+        className="pressable inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-soil/25 bg-surface/85 px-2.5 text-xs font-medium text-ink transition-colors duration-150 hover-fine:border-soil/45 hover-fine:bg-surface data-[popup-open]:border-sceptre/50 data-[popup-open]:bg-cerulean/60"
       >
         <Palette className="size-4 shrink-0 text-sceptre" aria-hidden="true" />
         <span className="hidden lg:inline">{themeMeta.name}</span>
@@ -43,10 +43,10 @@ export function ThemeSelector() {
       </Popover.Trigger>
 
       <Popover.Portal>
-        <Popover.Positioner sideOffset={8} align="end" className="z-[90]">
+        <Popover.Positioner sideOffset={8} align="end" collisionPadding={8} className="z-[90]">
           <Popover.Popup
             aria-label="Selecionar tema do calendário"
-            className="base-popover custom-scrollbar max-h-[min(75dvh,420px)] w-72 overflow-y-auto overscroll-contain rounded-xl border border-soil/25 bg-surface-elevated p-2 shadow-xl ring-1 ring-ink/10 outline-none"
+            className="base-popover custom-scrollbar max-h-[min(75dvh,420px)] w-72 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-xl border border-soil/25 bg-surface-elevated p-2 shadow-xl ring-1 ring-ink/10 outline-none"
           >
             <div className="px-2 pt-1 pb-2">
               <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-soil">

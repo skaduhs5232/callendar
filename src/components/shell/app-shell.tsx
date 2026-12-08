@@ -26,15 +26,16 @@ export function AppShell({ children }: { children: ReactNode }) {
         Pular para o conteúdo
       </a>
       <header className="sticky top-0 z-30 border-b border-soil/15 bg-paper/85 backdrop-blur-md pt-[env(safe-area-inset-top)]">
-        <div className="mx-auto flex h-16 max-w-7xl items-center gap-2.5 px-4 sm:gap-4 sm:px-8">
+        <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] min-[400px]:gap-2.5 sm:h-16 sm:gap-4 sm:pr-[max(2rem,env(safe-area-inset-right))] sm:pl-[max(2rem,env(safe-area-inset-left))] 2xl:max-w-[96rem]">
           <Link
             href="/"
-            className="pressable group inline-flex items-center gap-2.5 rounded-lg pr-1"
+            aria-label="Calendário — início"
+            className="pressable group inline-flex shrink-0 items-center gap-2.5 rounded-lg pr-1"
           >
             <span className="inline-flex size-8 items-center justify-center rounded-lg bg-sceptre text-on-sceptre shadow-xs transition-transform duration-150 group-hover-fine:scale-105">
               <CalendarDays className="size-4" aria-hidden="true" />
             </span>
-            <span className="font-serif text-xl italic tracking-tight text-ink">
+            <span className="hidden font-serif text-xl italic tracking-tight text-ink min-[480px]:inline">
               Calendário
             </span>
           </Link>
@@ -43,21 +44,24 @@ export function AppShell({ children }: { children: ReactNode }) {
             fallback={
               <div
                 aria-hidden="true"
-                className="ml-1 h-8 w-28 rounded-lg border border-soil/15 bg-surface/50 sm:ml-4"
+                className="h-8 w-24 rounded-lg border border-soil/15 bg-surface/50 sm:ml-4 sm:w-28"
               />
             }
           >
             <ViewSwitcher />
           </Suspense>
 
-          <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+          <div className="ml-auto flex min-w-0 items-center gap-1 min-[400px]:gap-1.5 sm:gap-2">
             <Suspense fallback={<ThemeSelector />}>
               <HeaderActions />
             </Suspense>
           </div>
         </div>
       </header>
-      <main id="conteudo" className="flex-1 pb-[env(safe-area-inset-bottom)]">
+      <main
+        id="conteudo"
+        className="flex-1 pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]"
+      >
         {children}
       </main>
     </div>
@@ -84,7 +88,7 @@ function HeaderActions() {
           type="button"
           onClick={openQuickAdd}
           aria-label="Novo evento"
-          className="pressable inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-sceptre px-3 text-xs font-medium text-on-sceptre shadow-xs transition-[filter,transform] duration-150 hover-fine:brightness-110"
+          className="pressable inline-flex h-9 min-w-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-sceptre px-2.5 text-xs font-medium text-on-sceptre shadow-xs transition-[filter,transform] duration-150 hover-fine:brightness-110"
         >
           <Plus className="size-4 shrink-0" aria-hidden="true" />
           <span className="hidden sm:inline">Novo evento</span>
@@ -97,7 +101,7 @@ function HeaderActions() {
         href="/settings"
         aria-label="Ajustes"
         title="Ajustes"
-        className="pressable inline-flex size-9 items-center justify-center rounded-lg border border-soil/25 bg-surface/85 text-ink/80 transition-colors duration-150 hover-fine:border-soil/45 hover-fine:bg-surface hover-fine:text-ink"
+        className="pressable inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-soil/25 bg-surface/85 text-ink/80 transition-colors duration-150 hover-fine:border-soil/45 hover-fine:bg-surface hover-fine:text-ink"
       >
         <Settings className="size-[18px]" aria-hidden="true" />
       </Link>
@@ -115,7 +119,7 @@ function HeaderActions() {
             onClick={() => signOut()}
             aria-label="Sair"
             title="Sair"
-            className="pressable inline-flex size-9 cursor-pointer items-center justify-center rounded-lg text-ink/80 transition-colors duration-150 hover-fine:bg-soil/10 hover-fine:text-ink"
+            className="pressable inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-ink/80 transition-colors duration-150 hover-fine:bg-soil/10 hover-fine:text-ink"
           >
             <LogOut className="size-[18px]" aria-hidden="true" />
           </button>
@@ -162,14 +166,14 @@ function ViewSwitcher() {
   return (
     <nav
       aria-label="Visualização"
-      className="relative ml-1 flex rounded-lg border border-soil/25 bg-surface/80 p-0.5 sm:ml-4"
+      className="relative flex shrink-0 rounded-lg border border-soil/25 bg-surface/80 p-0.5 sm:ml-4"
     >
       {items.map((item) => (
         <Link
           key={item.label}
           href={item.href}
           aria-current={item.active ? "page" : undefined}
-          className={`pressable relative z-10 rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors duration-150 ${
+          className={`pressable relative z-10 rounded-md px-2.5 py-1.5 text-[13px] font-medium transition-colors duration-150 min-[400px]:px-3 ${
             item.active
               ? "bg-sceptre text-on-sceptre shadow-2xs"
               : "text-ink/80 hover-fine:text-ink"

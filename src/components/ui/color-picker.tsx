@@ -103,8 +103,8 @@ export function ColorPicker({ value, onChange, label = "Cor do evento" }: Props)
           </Popover.Trigger>
 
           <Popover.Portal>
-            <Popover.Positioner sideOffset={8} align="start" className="z-[95]">
-              <Popover.Popup className="base-popover colorful-picker w-64 rounded-xl border border-soil/25 bg-surface-elevated p-3 shadow-xl ring-1 ring-ink/10 outline-none">
+            <Popover.Positioner sideOffset={8} align="start" collisionPadding={8} className="z-[95]">
+              <Popover.Popup className="base-popover colorful-picker w-64 max-w-[calc(100vw-1rem)] rounded-xl border border-soil/25 bg-surface-elevated p-3 shadow-xl ring-1 ring-ink/10 outline-none">
                 <div className="space-y-3">
                   <HexColorPicker
                     color={pickerHex}

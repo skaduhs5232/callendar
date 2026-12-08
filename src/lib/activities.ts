@@ -388,6 +388,33 @@ export async function swapOrder(uid: string, a: Activity, b: Activity) {
   await batch.commit();
 }
 
+/** Ordem intermediária entre dois vizinhos — permite reordenar com uma única escrita. */
+export function orderBetween(prev?: number, next?: number): number {
+  if (prev !== undefined && next !== undefined) return (prev + next) / 2;
+  if (prev !== undefined) return prev + 1;
+  if (next !== undefined) return next - 1;
+  return 0;
+}
+
+export async function moveActivity(
+  uid: string,
+  activity: Activity,
+  target: { status: ActivityStatus; order: number },
+) {
+  await updateActivity(uid, activity, target);
+}
+
+/** Reescreve a ordem de vários itens de uma vez (usado quando não há espaço entre vizinhos). */
+export async function renumberActivities(uid: string, updates: { id: string; order: number }[]) {
+  if (updates.length === 0) return;
+  const batch = writeBatch(db());
+  const now = Date.now();
+  for (const { id, order } of updates) {
+    batch.update(activityDoc(uid, id), { order, updatedAt: now });
+  }
+  await batch.commit();
+}
+
 export async function findByGoogleEventIds(uid: string, start: DateKey, end: DateKey) {
   const snap = await getDocs(
     query(activitiesCol(uid), where("date", ">=", start), where("date", "<=", end)),

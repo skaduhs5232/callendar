@@ -14,8 +14,12 @@ function validDay(raw: string | null): DateKey | null {
 export function dispatchSelectDay(day: DateKey | null) {
   if (typeof window === "undefined") return;
   const url = new URL(window.location.href);
-  if (day) url.searchParams.set("dia", day);
-  else url.searchParams.delete("dia");
+  if (day) {
+    url.searchParams.set("dia", day);
+  } else {
+    url.searchParams.delete("dia");
+    url.searchParams.delete("visao");
+  }
   const nextUrl = url.searchParams.toString() ? `${url.pathname}?${url.searchParams.toString()}` : url.pathname;
   window.history.replaceState(window.history.state, "", nextUrl);
   window.dispatchEvent(new CustomEvent<DateKey | null>(SELECT_DAY_EVENT, { detail: day }));

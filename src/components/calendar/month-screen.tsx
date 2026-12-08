@@ -58,9 +58,9 @@ function MonthView({ user, year, monthIndex }: { user: User; year: number; month
   const pct = activities.length > 0 ? Math.round((doneCount / activities.length) * 100) : 0;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pt-5 pb-16 sm:px-8 sm:pt-6">
+    <div className="mx-auto max-w-7xl px-3 pt-4 pb-16 min-[400px]:px-4 sm:px-8 sm:pt-6 2xl:max-w-[96rem]">
       <header className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-4 border-b border-soil/15 pb-5">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
           <PeriodPicker year={year} monthIndex={monthIndex} label={name} />
 
           <div className="flex flex-wrap items-center gap-2 text-xs text-soil">
@@ -109,12 +109,12 @@ function MonthView({ user, year, monthIndex }: { user: User; year: number; month
         </p>
       )}
 
-      <div className="overflow-hidden rounded-2xl border border-soil/15 bg-surface/85 shadow-sm">
+      <div className="-mx-1 overflow-hidden rounded-xl border border-soil/15 bg-surface/85 shadow-sm min-[400px]:mx-0 sm:rounded-2xl">
         <div className="grid grid-cols-7 border-b border-soil/15 bg-cerulean/30" aria-hidden="true">
           {WEEKDAY_SHORT.map((w) => (
             <span
               key={w}
-              className="px-2 py-2.5 text-center text-[11px] font-semibold uppercase tracking-[0.14em] text-soil sm:px-3 sm:text-left"
+              className="px-0.5 py-2 text-center text-[10px] font-semibold uppercase tracking-[0.08em] text-soil min-[400px]:text-[11px] sm:px-3 sm:py-2.5 sm:tracking-[0.14em] md:text-left"
             >
               {w}
             </span>
@@ -146,7 +146,7 @@ function MonthView({ user, year, monthIndex }: { user: User; year: number; month
       {highlights.length > 0 && (
         <section
           aria-labelledby="month-highlights"
-          className="mt-10 max-w-md rounded-2xl border border-soil/15 bg-surface/80 p-5 shadow-2xs"
+          className="mt-8 rounded-2xl border border-soil/15 bg-surface/80 p-4 shadow-2xs sm:mt-10 sm:max-w-md sm:p-5"
         >
           <h2
             id="month-highlights"
@@ -163,6 +163,10 @@ function MonthView({ user, year, monthIndex }: { user: User; year: number; month
     </div>
   );
 }
+
+/** Células proporcionais no celular, mais altas conforme a tela cresce. */
+const CELL_SIZE =
+  "min-h-[3.25rem] min-[400px]:min-h-14 sm:min-h-[4.5rem] md:min-h-[5.5rem] lg:min-h-[6.5rem] 2xl:min-h-[7.5rem]";
 
 type CellProps = {
   date: Date;
@@ -192,16 +196,17 @@ function DayCell({
   const borders = `${lastColumn ? "" : "border-r"} ${lastRow ? "" : "border-b"} border-soil/10`;
   if (!inMonth) {
     return (
-      <div className={`${borders} min-h-14 bg-soil/[0.04] p-1.5 sm:min-h-[5.5rem]`} aria-hidden="true">
-        <span className="text-xs tabular-nums text-soil/40">{date.getDate()}</span>
+      <div className={`${borders} ${CELL_SIZE} bg-soil/[0.04] p-1 text-center sm:p-1.5 md:text-left`} aria-hidden="true">
+        <span className="inline-flex size-7 items-center justify-center text-xs tabular-nums text-soil/40">{date.getDate()}</span>
       </div>
     );
   }
 
   const featured = items?.find((a) => a.isFeatured);
-  const preview = (items ?? []).slice(0, 2);
+  const preview = (items ?? []).slice(0, 3);
   const total = items?.length ?? 0;
-  const extraCount = total - preview.length;
+  const extraCount = total - Math.min(2, preview.length);
+  const extraCountXl = total - preview.length;
   const label = [
     `${date.getDate()} de ${monthName}`,
     featured ? `destaque: ${featured.title}` : null,
@@ -216,7 +221,7 @@ function DayCell({
       onClick={() => onSelect(dateKey)}
       aria-label={label}
       aria-current={isToday ? "date" : undefined}
-      className={`${borders} group relative flex min-h-14 min-w-0 cursor-pointer flex-col items-start gap-1 p-1.5 text-left transition-colors duration-150 sm:min-h-[5.5rem] sm:p-2 ${
+      className={`${borders} ${CELL_SIZE} group relative flex min-w-0 cursor-pointer flex-col items-center gap-1 p-1 text-left transition-colors duration-150 sm:p-1.5 md:items-start md:p-2 ${
         isSelected
           ? "bg-cerulean/70 ring-1 ring-inset ring-sceptre/35"
           : isToday
@@ -224,9 +229,9 @@ function DayCell({
             : "hover-fine:bg-cerulean/25"
       }`}
     >
-      <div className="flex w-full items-center justify-between gap-1">
+      <div className="flex w-full items-center justify-center gap-1 md:justify-between">
         <span
-          className={`inline-flex size-7 items-center justify-center rounded-full font-serif text-[15px] tabular-nums sm:text-base ${
+          className={`inline-flex size-7 shrink-0 items-center justify-center rounded-full font-serif text-[14px] tabular-nums min-[400px]:text-[15px] sm:text-base ${
             isToday ? "bg-sceptre font-medium text-on-sceptre shadow-2xs" : "text-ink"
           }`}
         >
@@ -234,16 +239,19 @@ function DayCell({
         </span>
         <span
           aria-hidden="true"
-          className="hidden size-5 items-center justify-center rounded-md bg-sceptre/10 text-sceptre opacity-0 transition-opacity duration-150 sm:inline-flex group-hover-fine:opacity-100"
+          className="hidden size-5 items-center justify-center rounded-md bg-sceptre/10 text-sceptre opacity-0 transition-opacity duration-150 md:inline-flex group-hover-fine:opacity-100"
         >
           <Plus className="size-3" />
         </span>
       </div>
 
       {preview.length > 0 && (
-        <span className="hidden w-full flex-col gap-0.5 sm:flex">
-          {preview.map((item) => (
-            <span key={item.id} className="flex min-w-0 items-center gap-1.5">
+        <span className="hidden w-full min-w-0 flex-col gap-0.5 md:flex">
+          {preview.map((item, index) => (
+            <span
+              key={item.id}
+              className={`min-w-0 items-center gap-1.5 ${index >= 2 ? "hidden xl:flex" : "flex"}`}
+            >
               <span
                 className="size-1.5 shrink-0 rounded-full"
                 style={{
@@ -267,15 +275,20 @@ function DayCell({
             </span>
           ))}
           {extraCount > 0 && (
-            <span className="pl-3 text-[11px] font-medium tabular-nums text-soil">
-              +{extraCount} mais
+            <span
+              className={`pl-3 text-[11px] font-medium tabular-nums text-soil ${
+                extraCountXl > 0 ? "" : "xl:hidden"
+              }`}
+            >
+              +<span className="xl:hidden">{extraCount}</span>
+              <span className="hidden xl:inline">{extraCountXl}</span> mais
             </span>
           )}
         </span>
       )}
 
       {total > 0 && (
-        <span className="mt-auto flex items-center gap-1 sm:hidden" aria-hidden="true">
+        <span className="mt-auto flex flex-wrap items-center justify-center gap-0.5 pb-0.5 md:hidden" aria-hidden="true">
           {(items ?? []).slice(0, 4).map((item) => (
             <span
               key={item.id}

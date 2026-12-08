@@ -30,7 +30,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0f766e",
+  themeColor: "#f0fdfa",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -55,6 +55,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </ThemeProvider>
         <Toaster
           position="bottom-center"
+          offset={{ bottom: "max(24px, calc(env(safe-area-inset-bottom) + 12px))" }}
+          mobileOffset={{ bottom: "max(16px, calc(env(safe-area-inset-bottom) + 8px))" }}
           toastOptions={{
             style: {
               background: "var(--color-surface-elevated)",

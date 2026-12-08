@@ -114,10 +114,10 @@ export function QuickAddModal({ open, user, initialDay, onClose }: Props) {
     <Dialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
       <Dialog.Portal>
         <Dialog.Backdrop className="base-dialog-backdrop fixed inset-0 z-[75] bg-ink/45 backdrop-blur-[2px]" />
-        <Dialog.Viewport className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto p-4">
+        <Dialog.Viewport className="fixed inset-0 z-[80] flex items-end justify-center overflow-y-auto overscroll-contain sm:items-center sm:p-4">
           <Dialog.Popup
             initialFocus={titleRef}
-            className="base-dialog-popup my-auto flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-soil/25 bg-surface-elevated shadow-2xl outline-none"
+            className="base-dialog-popup quick-add-popup flex max-h-[94dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-b-0 border-soil/25 bg-surface-elevated pb-[env(safe-area-inset-bottom)] shadow-2xl outline-none sm:my-auto sm:max-h-[calc(100dvh-2rem)] sm:rounded-2xl sm:border-b sm:pb-0"
           >
             <div className="flex shrink-0 items-start justify-between gap-3 border-b border-soil/15 px-5 pt-5 pb-4 sm:px-6 sm:pt-6">
               <div className="flex items-center gap-2.5">

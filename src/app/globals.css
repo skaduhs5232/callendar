@@ -221,6 +221,53 @@ html {
   text-size-adjust: 100%;
 }
 
+/* Cursor de luvinha em dispositivos com mouse/trackpad */
+:root {
+  --cursor-glove: url("/cursors/glove-default.svg") 9 3, auto;
+  --cursor-glove-pointer: url("/cursors/glove-pointer.svg") 13 2, pointer;
+  --cursor-glove-grab: url("/cursors/glove-grab.svg") 16 14, grabbing;
+}
+
+@media (any-pointer: fine) {
+  html,
+  body {
+    cursor: var(--cursor-glove);
+  }
+
+  a,
+  button:not(:disabled),
+  summary,
+  select:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="radio"]:not([aria-disabled="true"]),
+  [role="tab"]:not([aria-disabled="true"]),
+  [role="option"],
+  .cursor-pointer {
+    cursor: var(--cursor-glove-pointer) !important;
+  }
+
+  button:disabled,
+  [aria-disabled="true"] {
+    cursor: var(--cursor-glove);
+  }
+
+  .cursor-grab {
+    cursor: var(--cursor-glove-pointer) !important;
+  }
+
+  body.is-dragging,
+  body.is-dragging *,
+  .cursor-grabbing,
+  .active\:cursor-grabbing:active {
+    cursor: var(--cursor-glove-grab) !important;
+  }
+
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="button"], [type="submit"]),
+  textarea {
+    cursor: text !important;
+  }
+}
+
 /* Sem rubber-band no desktop; no toque mantém o pull-to-refresh nativo */
 @media (pointer: fine) {
   html {

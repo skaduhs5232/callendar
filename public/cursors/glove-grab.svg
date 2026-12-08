@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none">
+  <!-- Closed grabbing cartoon glove -->
+  <path
+    d="M9.4 13.2V10.6C9.4 9.2 10.5 8.1 11.9 8.1C13.2 8.1 14.2 9 14.3 10.2
+       C14.7 9 15.8 8.2 17.1 8.2C18.4 8.2 19.5 9.2 19.6 10.5
+       C20.1 9.6 21.1 9 22.2 9.1C23.6 9.3 24.6 10.4 24.6 11.8V12.7
+       C25.3 12.3 26.2 12.4 26.8 13C27.4 13.6 27.8 14.4 27.8 15.3V19.6
+       C27.8 23.6 24.8 26.4 20.8 26.4H14.2C10.9 26.4 8.4 24.4 7.2 21.4L5.8 17.8
+       C5.3 16.5 5.9 15 7.2 14.5C8.1 14.2 8.9 14.4 9.4 15V13.2Z"
+    fill="#FFFFFF"
+    stroke="#1E1B24"
+    stroke-width="1.8"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <!-- Curled finger creases -->
+  <path d="M14.3 10.2V14.2M19.6 10.5V14.4M24.6 12.2V15.2" stroke="#1E1B24" stroke-width="1.5" stroke-linecap="round" />
+  <!-- Classic 3 glove stitch lines -->
+  <path d="M13.5 17.6V21.8M17.1 17.4V22M20.7 17.8V21.8" stroke="#1E1B24" stroke-width="1.4" stroke-linecap="round" />
+  <!-- Wrist cuff -->
+  <rect x="10.6" y="25.4" width="12.8" height="3.8" rx="1.9" fill="#FFFFFF" stroke="#1E1B24" stroke-width="1.7" />
+</svg>

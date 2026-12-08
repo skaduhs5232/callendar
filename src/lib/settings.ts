@@ -1,7 +1,12 @@
 "use client";
 
 import { arrayRemove, arrayUnion, doc, onSnapshot, setDoc } from "firebase/firestore";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import {
+  areDefaultPresets,
+  DEFAULT_COLOR_PRESETS,
+  normalizeColorPresets,
+} from "./colors";
 import { db } from "./firebase";
 import { isThemeId, type ThemeId } from "./themes";
 
@@ -11,6 +16,7 @@ export type UserSettings = {
   pushEnabled: boolean;
   fcmTokens: string[];
   theme?: ThemeId;
+  colorPresets?: string[];
 };
 
 const DEFAULTS: UserSettings = {
@@ -32,7 +38,8 @@ export function useSettings(uid: string | undefined) {
     return onSnapshot(userDoc(uid), (snap) => {
       const data = snap.data()?.settings ?? {};
       const theme = isThemeId(data.theme) ? data.theme : undefined;
-      setState({ uid, settings: { ...DEFAULTS, ...data, theme } });
+      const colorPresets = normalizeColorPresets(data.colorPresets);
+      setState({ uid, settings: { ...DEFAULTS, ...data, theme, colorPresets } });
     });
   }, [uid]);
 
@@ -42,6 +49,28 @@ export function useSettings(uid: string | undefined) {
 
 export async function updateSettings(uid: string, patch: Partial<UserSettings>) {
   await setDoc(userDoc(uid), { settings: patch }, { merge: true });
+}
+
+export function useColorPresets(uid: string | undefined) {
+  const { settings } = useSettings(uid);
+  const presets = settings.colorPresets ?? [...DEFAULT_COLOR_PRESETS];
+  const isCustom = !areDefaultPresets(presets);
+
+  const savePresets = useCallback(
+    async (next: string[]) => {
+      if (!uid) return;
+      const normalized = normalizeColorPresets(next) ?? [...DEFAULT_COLOR_PRESETS];
+      await updateSettings(uid, { colorPresets: normalized });
+    },
+    [uid],
+  );
+
+  const resetPresets = useCallback(async () => {
+    if (!uid) return;
+    await updateSettings(uid, { colorPresets: [...DEFAULT_COLOR_PRESETS] });
+  }, [uid]);
+
+  return { presets, isCustom, savePresets, resetPresets, canSave: Boolean(uid) };
 }
 
 export async function addFcmToken(uid: string, token: string) {

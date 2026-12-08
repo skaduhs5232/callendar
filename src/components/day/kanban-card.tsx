@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import type { Activity } from "@/lib/activities";
 import { formatDateRange, formatReminder, formatTimeRange } from "@/lib/dates";
+import { RichNotes } from "@/components/ui/rich-notes";
 import { StatusSelect } from "@/components/ui/status-select";
 import {
   ActivityEditor,
@@ -137,9 +138,11 @@ function CardBody({
             {activity.title}
           </p>
           {activity.notes ? (
-            <p className="mt-1 line-clamp-2 text-xs leading-relaxed break-words text-soil">
-              {activity.notes}
-            </p>
+            <RichNotes
+              text={activity.notes}
+              readOnly={readOnly}
+              className="mt-1 line-clamp-3 text-xs leading-relaxed text-soil"
+            />
           ) : null}
         </div>
         <button

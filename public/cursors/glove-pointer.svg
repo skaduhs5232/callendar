@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none">
+  <!-- Upright pointing cartoon glove -->
+  <path
+    d="M10.8 14.2V4.3C10.8 2.9 11.9 1.8 13.3 1.8C14.7 1.8 15.8 2.9 15.8 4.3V11.2
+       C16.5 10.4 17.5 10.1 18.5 10.4C19.5 10.7 20.1 11.6 20.1 12.6V13.1
+       C20.8 12.4 21.8 12.2 22.8 12.6C23.6 13 24.2 13.8 24.2 14.8V15.7
+       C25 15.4 25.9 15.6 26.5 16.2C27.1 16.8 27.4 17.6 27.4 18.5V20.5
+       C27.4 24.2 24.6 26.8 20.8 26.8H14.2C11.1 26.8 8.8 24.8 7.5 22.1L5.4 17.8
+       C4.8 16.5 5.3 15 6.5 14.4C7.7 13.8 9.1 14.3 9.7 15.4L10.8 17.3V14.2Z"
+    fill="#FFFFFF"
+    stroke="#1E1B24"
+    stroke-width="1.8"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <!-- Subtle palm shading -->
+  <path
+    d="M10.4 24H22.2C23.8 24 25 22.9 25.4 21.4C25.2 23.9 23.1 25.6 20.5 25.6H14.1C12.2 25.6 10.9 24.9 10.4 24Z"
+    fill="#E5E7EB"
+  />
+  <!-- Classic 3 glove stitch lines -->
+  <path d="M13.9 16.4V21.2M17.3 16.2V21.4M20.7 17V21.2" stroke="#1E1B24" stroke-width="1.4" stroke-linecap="round" />
+  <!-- Wrist cuff -->
+  <rect x="10.8" y="25.6" width="12.6" height="3.8" rx="1.9" fill="#FFFFFF" stroke="#1E1B24" stroke-width="1.7" />
+</svg>

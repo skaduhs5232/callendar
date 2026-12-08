@@ -2,17 +2,19 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { CalendarArrowDown, Check, Download, Moon, Send, Sun } from "lucide-react";
+import { setCatsHidden, useCatsHidden } from "oneko";
 import { toast } from "sonner";
 import type { User } from "firebase/auth";
 import { authErrorMessage, useAuth } from "@/lib/auth-context";
 import { monthRange, todayKey, yearRange } from "@/lib/dates";
 import { clearCalendarToken, connectGoogleCalendar, getCalendarToken } from "@/lib/google-calendar";
 import { disablePush, enablePush, pushSupport } from "@/lib/push";
-import { updateSettings, useSettings, type UserSettings } from "@/lib/settings";
+import { updateSettings, useColorPresets, useSettings, type UserSettings } from "@/lib/settings";
 import { useTheme } from "@/lib/theme-context";
 import { THEMES, type ThemeId } from "@/lib/themes";
 import { useCalendarActions } from "@/lib/use-calendar-actions";
 import { Button } from "@/components/ui/button";
+import { ColorPresetsManager } from "@/components/ui/color-picker";
 import { HamsterLoader } from "@/components/ui/hamster-loader";
 import { Switch } from "@/components/ui/switch";
 
@@ -33,6 +35,8 @@ export function SettingsScreen() {
       </header>
 
       <ThemeSection user={user} />
+      <ColorPresetsSection user={user} />
+      <CursorCatSection />
       <AccountSection user={user} />
       {loading ? (
         <div className="flex justify-center py-12" aria-busy="true">
@@ -138,6 +142,45 @@ function ThemeSection({ user }: { user: User }) {
         })}
       </div>
     </Section>
+  );
+}
+
+function ColorPresetsSection({ user }: { user: User }) {
+  const { presets, isCustom, savePresets, resetPresets } = useColorPresets(user.uid);
+
+  return (
+    <Section
+      id="cores-padrao"
+      title="Cores predefinidas"
+      description="Personalize a paleta rápida de cores exibida ao criar ou editar eventos. Suas cores salvas substituem as predefinições em toda a sua conta."
+    >
+      <ColorPresetsManager
+        presets={presets}
+        isCustom={isCustom}
+        onSave={savePresets}
+        onReset={resetPresets}
+      />
+    </Section>
+  );
+}
+
+function CursorCatSection() {
+  const hidden = useCatsHidden();
+
+  return (
+    <Section
+      id="gatinho"
+      title="Gatinho no cursor"
+      description="Um gatinho pixel-art acompanha o cursor de luvinha pela aplicação e cochila enquanto você digita."
+      action={
+        <Switch
+          checked={!hidden}
+          onChange={(enabled) => setCatsHidden(!enabled)}
+          labelledBy="gatinho"
+          describedBy="gatinho-desc"
+        />
+      }
+    />
   );
 }
 

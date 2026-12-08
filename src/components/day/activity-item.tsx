@@ -33,6 +33,8 @@ import {
 } from "@/lib/dates";
 import { Button } from "@/components/ui/button";
 import { ColorPicker } from "@/components/ui/color-picker";
+import { NotesEditor } from "@/components/ui/notes-editor";
+import { RichNotes } from "@/components/ui/rich-notes";
 import {
   ScheduleFields,
   scheduleToPayload,
@@ -167,6 +169,13 @@ export function ActivityItem({
           >
             {activity.title}
           </button>
+
+          {activity.notes ? (
+            <RichNotes
+              text={activity.notes}
+              className="mt-1 line-clamp-3 text-xs leading-relaxed text-soil"
+            />
+          ) : null}
 
           <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-soil">
             <StatusSelect value={activity.status} onChange={setStatus} size="sm" />
@@ -404,19 +413,15 @@ export function ActivityEditor({
 
       <ColorPicker value={color} onChange={onColorChange} label="Cor do evento" />
 
-      <div className="space-y-1">
-        <label htmlFor={`${id}-notes`} className="text-xs font-medium text-soil">
-          Notas
-        </label>
-        <textarea
-          id={`${id}-notes`}
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          rows={3}
-          className={`${fieldClass} h-auto resize-y py-2 leading-relaxed`}
-          placeholder="Detalhes, links, próximos passos…"
-        />
-      </div>
+      <NotesEditor
+        id={`${id}-notes`}
+        label="Notas"
+        value={notes}
+        onChange={setNotes}
+        rows={3}
+        placeholder="Detalhes, links, próximos passos…"
+        textareaClassName={`${fieldClass} h-auto resize-y py-2 leading-relaxed`}
+      />
 
       <div className="space-y-1.5">
         <div className="flex flex-wrap items-center justify-between gap-2">

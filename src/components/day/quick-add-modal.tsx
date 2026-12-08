@@ -16,6 +16,7 @@ import { defaultRecurrenceConfig, type RecurrenceConfig } from "@/lib/recurrence
 import { dispatchSelectDay } from "@/lib/use-selected-day";
 import { Button } from "@/components/ui/button";
 import { ColorPicker } from "@/components/ui/color-picker";
+import { NotesEditor } from "@/components/ui/notes-editor";
 import { RecurrencePicker } from "@/components/ui/recurrence-picker";
 import {
   ScheduleFields,
@@ -234,19 +235,14 @@ export function QuickAddModal({ open, user, initialDay, onClose }: Props) {
                 onChange={setRecurrence}
               />
 
-              <div className="space-y-1.5">
-                <label htmlFor="quick-notes" className="block text-xs font-medium text-soil">
-                  Descrição (opcional)
-                </label>
-                <textarea
-                  id="quick-notes"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  rows={2}
-                  placeholder="Detalhes, links, observações…"
-                  className="w-full resize-y rounded-lg border border-soil/30 bg-surface px-3 py-2 text-sm text-ink placeholder:text-soil/60 transition-colors duration-150 focus:border-sceptre focus:outline-none"
-                />
-              </div>
+              <NotesEditor
+                id="quick-notes"
+                label="Descrição (opcional)"
+                value={notes}
+                onChange={setNotes}
+                rows={2}
+                placeholder="Detalhes, links, observações…"
+              />
 
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">

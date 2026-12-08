@@ -10,6 +10,8 @@ import {
   ChevronRight,
   Clock,
   Columns3,
+  ExternalLink,
+  Link2,
   List,
   Plus,
   SlidersHorizontal,
@@ -42,6 +44,7 @@ import {
   todayKey,
   type DateKey,
 } from "@/lib/dates";
+import { extractNoteLinks } from "@/lib/notes-links";
 import { defaultRecurrenceConfig, type RecurrenceConfig } from "@/lib/recurrence";
 import { useCalendarActions } from "@/lib/use-calendar-actions";
 import { useDayView, type DayView } from "@/lib/use-day-view";
@@ -49,6 +52,7 @@ import type { UserSettings } from "@/lib/settings";
 import { Button } from "@/components/ui/button";
 import { ColorPicker } from "@/components/ui/color-picker";
 import { HamsterLoader } from "@/components/ui/hamster-loader";
+import { NotesEditor } from "@/components/ui/notes-editor";
 import { RecurrencePicker } from "@/components/ui/recurrence-picker";
 import {
   ScheduleFields,
@@ -431,6 +435,7 @@ function FeaturedCard({ featured, compact }: { featured: Activity[]; compact: bo
             {featured.map((item) => {
               const hasSpan = Boolean(item.endDate && item.endDate > item.date);
               const timeRange = formatTimeRange(item.startTime, item.endTime);
+              const itemLinks = extractNoteLinks(item.notes);
               const dotColor = taskColorHex(item.color) ?? "var(--color-sceptre)";
 
               return (
@@ -451,7 +456,7 @@ function FeaturedCard({ featured, compact }: { featured: Activity[]; compact: bo
                       >
                         {item.title}
                       </p>
-                      {(hasSpan || timeRange) && (
+                      {(hasSpan || timeRange || itemLinks.length > 0) && (
                         <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-soil tabular-nums">
                           {hasSpan && (
                             <span className="inline-flex items-center gap-1">
@@ -465,6 +470,20 @@ function FeaturedCard({ featured, compact }: { featured: Activity[]; compact: bo
                               {timeRange}
                             </span>
                           )}
+                          {itemLinks.map((lnk, idx) => (
+                            <a
+                              key={`${lnk.href}-${idx}`}
+                              href={lnk.href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={lnk.href}
+                              className="inline-flex max-w-full items-center gap-1 rounded-full border border-sceptre/25 bg-cerulean/45 px-2 py-0.5 text-[11px] font-medium text-sceptre transition-colors duration-150 hover-fine:bg-cerulean/75"
+                            >
+                              <Link2 className="size-2.5 shrink-0" aria-hidden="true" />
+                              <span className="truncate">{lnk.label}</span>
+                              <ExternalLink className="size-2.5 shrink-0 opacity-80" aria-hidden="true" />
+                            </a>
+                          ))}
                         </div>
                       )}
                     </div>
@@ -648,20 +667,15 @@ function AddActivityForm({
 
               <ColorPicker value={color} onChange={setColor} label="Cor do evento" />
 
-              <div className="space-y-1">
-                <label htmlFor="new-activity-notes" className="block text-xs font-medium text-soil">
-                  Descrição (opcional)
-                </label>
-                <textarea
-                  id="new-activity-notes"
-                  name="descricao"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  rows={2}
-                  placeholder="Detalhes, links, observações…"
-                  className="w-full resize-y rounded-lg border border-soil/30 bg-surface px-3 py-2 text-base text-ink placeholder:text-soil/60 transition-colors duration-150 focus:border-sceptre focus:outline-none focus-visible:ring-2 focus-visible:ring-sceptre/25 sm:text-sm"
-                />
-              </div>
+              <NotesEditor
+                id="new-activity-notes"
+                name="descricao"
+                label="Descrição (opcional)"
+                value={notes}
+                onChange={setNotes}
+                rows={2}
+                placeholder="Detalhes, links, observações…"
+              />
 
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">

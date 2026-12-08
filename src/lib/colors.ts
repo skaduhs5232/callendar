@@ -9,6 +9,14 @@ export const TASK_COLORS = [
   { id: "rosa", hex: "#DB2777", label: "Framboesa" },
 ] as const;
 
+export const DEFAULT_COLOR_PRESETS: readonly string[] = TASK_COLORS.map((c) => c.hex);
+export const MAX_COLOR_PRESETS = 12;
+export const MIN_COLOR_PRESETS = 1;
+
+const DEFAULT_LABELS = new Map<string, string>(
+  TASK_COLORS.map((c) => [c.hex.toUpperCase(), c.label]),
+);
+
 export type TaskColor = string;
 
 const LEGACY_MAP = new Map<string, string>([
@@ -44,4 +52,38 @@ export function taskColorHex(value: string | null | undefined): string | null {
   if (!value) return null;
   if (isHexColor(value)) return normalizeHex(value);
   return LEGACY_MAP.get(value) ?? null;
+}
+
+export function colorPresetLabel(hex: string): string {
+  const normalized = normalizeHex(hex);
+  return DEFAULT_LABELS.get(normalized) ?? normalized;
+}
+
+export function normalizeColorPresets(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const seen = new Set<string>();
+  const cleaned: string[] = [];
+  for (const entry of raw) {
+    if (!isHexColor(entry)) continue;
+    const hex = normalizeHex(entry);
+    if (seen.has(hex)) continue;
+    seen.add(hex);
+    cleaned.push(hex);
+    if (cleaned.length >= MAX_COLOR_PRESETS) break;
+  }
+  return cleaned.length >= MIN_COLOR_PRESETS ? cleaned : undefined;
+}
+
+export function areDefaultPresets(presets: readonly string[]): boolean {
+  if (presets.length !== DEFAULT_COLOR_PRESETS.length) return false;
+  return presets.every((hex, i) => normalizeHex(hex) === DEFAULT_COLOR_PRESETS[i]);
+}
+
+export function isLightHex(hex: string): boolean {
+  if (!isHexColor(hex)) return false;
+  const clean = hex.trim().slice(1);
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.68;
 }

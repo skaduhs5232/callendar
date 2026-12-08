@@ -154,7 +154,7 @@ export function ScheduleFields({
               htmlFor={`${idPrefix}-end-date`}
               className="block text-[11px] font-medium text-soil"
             >
-              Data final <span className="font-normal text-soil/70">(opcional)</span>
+              Data final 
             </label>
             <input
               id={`${idPrefix}-end-date`}

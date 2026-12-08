@@ -4,6 +4,7 @@ import { Toaster } from "sonner";
 import { AuthProvider } from "@/lib/auth-context";
 import { ThemeProvider } from "@/lib/theme-context";
 import { DEFAULT_THEME_ID, THEME_STORAGE_KEY } from "@/lib/themes";
+import { CursorCat } from "@/components/shell/cursor-cat";
 import "./globals.css";
 
 const playfair = Playfair_Display({
@@ -53,6 +54,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <ThemeProvider>
           <AuthProvider>{children}</AuthProvider>
         </ThemeProvider>
+        <CursorCat />
         <Toaster
           position="bottom-center"
           offset={{ bottom: "max(24px, calc(env(safe-area-inset-bottom) + 12px))" }}

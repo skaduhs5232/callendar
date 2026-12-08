@@ -2,7 +2,6 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { CalendarArrowDown, Check, Download, Moon, Send, Sun } from "lucide-react";
-import { setCatsHidden, useCatsHidden } from "oneko";
 import { toast } from "sonner";
 import type { User } from "firebase/auth";
 import { authErrorMessage, useAuth } from "@/lib/auth-context";
@@ -36,7 +35,6 @@ export function SettingsScreen() {
 
       <ThemeSection user={user} />
       <ColorPresetsSection user={user} />
-      <CursorCatSection />
       <AccountSection user={user} />
       {loading ? (
         <div className="flex justify-center py-12" aria-busy="true">
@@ -161,26 +159,6 @@ function ColorPresetsSection({ user }: { user: User }) {
         onReset={resetPresets}
       />
     </Section>
-  );
-}
-
-function CursorCatSection() {
-  const hidden = useCatsHidden();
-
-  return (
-    <Section
-      id="gatinho"
-      title="Gatinho no cursor"
-      description="Um gatinho pixel-art acompanha o cursor de luvinha pela aplicação e cochila enquanto você digita."
-      action={
-        <Switch
-          checked={!hidden}
-          onChange={(enabled) => setCatsHidden(!enabled)}
-          labelledBy="gatinho"
-          describedBy="gatinho-desc"
-        />
-      }
-    />
   );
 }
 

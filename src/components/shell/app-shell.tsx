@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import { startTransition, Suspense, useEffect, useState, type ReactNode } from "react";
-import { CalendarDays, LogOut, Plus, Settings } from "lucide-react";
+import { CalendarDays, LogOut, PawPrint, Plus, Settings } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth-context";
 import { useActivitiesInRange } from "@/lib/activities";
 import { nextDayKey, parseMonth, parseYear, todayKey, type DateKey } from "@/lib/dates";
+import { usePetIndicator } from "@/lib/pet-store";
 import { listenForeground, registerServiceWorker, scheduleLocalReminders } from "@/lib/push";
 import { QuickAddModal } from "@/components/day/quick-add-modal";
 import { ThemeSelector } from "./theme-selector";
@@ -70,8 +71,18 @@ export function AppShell({ children }: { children: ReactNode }) {
 
 function HeaderActions() {
   const { user, signOut } = useAuth();
+  const pathname = usePathname();
+  const isPet = pathname.startsWith("/pet");
+  const [lastCalendarPath, setLastCalendarPath] = useState("/");
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [initialDay, setInitialDay] = useState<DateKey>("2026-01-01");
+  const { urgent, isAway, name: pandaName } = usePetIndicator(user?.uid);
+
+  useEffect(() => {
+    if (pathname.startsWith("/month") || pathname.startsWith("/year")) {
+      startTransition(() => setLastCalendarPath(pathname));
+    }
+  }, [pathname]);
 
   function openQuickAdd() {
     const params = new URLSearchParams(window.location.search);
@@ -81,9 +92,17 @@ function HeaderActions() {
     setQuickAddOpen(true);
   }
 
+  const pawTitle = isPet
+    ? "Voltar ao calendário"
+    : isAway
+      ? `${pandaName} precisa de resgate!`
+      : urgent
+        ? `${pandaName} precisa de cuidados`
+        : "Cuidar do seu panda";
+
   return (
     <>
-      {user && (
+      {user && !isPet && (
         <button
           type="button"
           onClick={openQuickAdd}
@@ -94,6 +113,28 @@ function HeaderActions() {
           <span className="hidden sm:inline">Novo evento</span>
         </button>
       )}
+
+      <Link
+        href={isPet ? lastCalendarPath : "/pet"}
+        aria-label={pawTitle}
+        title={pawTitle}
+        aria-current={isPet ? "page" : undefined}
+        className={`pressable relative inline-flex size-9 shrink-0 items-center justify-center rounded-lg border transition-colors duration-150 ${
+          isPet
+            ? "border-sceptre bg-sceptre text-on-sceptre shadow-xs"
+            : "border-soil/25 bg-surface/85 text-ink/80 hover-fine:border-soil/45 hover-fine:bg-surface hover-fine:text-ink"
+        }`}
+      >
+        <PawPrint className="size-[18px]" aria-hidden="true" />
+        {!isPet && urgent && (
+          <span
+            aria-hidden="true"
+            className={`absolute -top-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-paper ${
+              isAway ? "bg-danger" : "bg-accent"
+            }`}
+          />
+        )}
+      </Link>
 
       <ThemeSelector />
 
@@ -108,12 +149,7 @@ function HeaderActions() {
 
       {user && (
         <>
-          <span
-            className="hidden max-w-36 truncate rounded-full border border-soil/20 bg-surface/75 px-2.5 py-1 text-xs text-ink/85 md:inline"
-            translate="no"
-          >
-            {user.displayName || user.email}
-          </span>
+          
           <button
             type="button"
             onClick={() => signOut()}

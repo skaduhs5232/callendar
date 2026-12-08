@@ -16,8 +16,10 @@ import {
 } from "firebase/firestore";
 import { useEffect, useState } from "react";
 import { addDays } from "date-fns";
+import { toast } from "sonner";
 import { isTaskColor, taskColorHex, type TaskColor } from "./colors";
 import { db } from "./firebase";
+import { rewardPetForTaskCompletion } from "./pet-store";
 import {
   diffDays,
   eachDateKeyInRange,
@@ -56,6 +58,7 @@ export type Activity = {
   recurrenceGroupId?: string | null;
   recurrenceRule?: string | null;
   recurrenceLabel?: string | null;
+  petRewarded?: boolean;
   createdAt: number;
   updatedAt: number;
 };
@@ -118,6 +121,7 @@ function fromDoc(id: string, data: DocumentData): Activity {
     recurrenceGroupId: typeof data.recurrenceGroupId === "string" ? data.recurrenceGroupId : null,
     recurrenceRule: typeof data.recurrenceRule === "string" ? data.recurrenceRule : null,
     recurrenceLabel: typeof data.recurrenceLabel === "string" ? data.recurrenceLabel : null,
+    petRewarded: Boolean(data.petRewarded),
     createdAt: data.createdAt ?? 0,
     updatedAt: data.updatedAt ?? 0,
   };
@@ -421,6 +425,8 @@ export async function updateActivity(
 ) {
   const merged = { ...activity, ...patch, updatedAt: Date.now() };
   const { id, ...raw } = merged;
+  const shouldReward =
+    activity.status !== "feito" && raw.status === "feito" && !activity.petRewarded;
   const fields = {
     title: raw.title.trim(),
     notes: raw.notes?.trim() ?? "",
@@ -438,12 +444,23 @@ export async function updateActivity(
     recurrenceGroupId: raw.recurrenceGroupId ?? null,
     recurrenceRule: raw.recurrenceRule ?? null,
     recurrenceLabel: raw.recurrenceLabel ?? null,
+    petRewarded: Boolean(activity.petRewarded || shouldReward),
     createdAt: raw.createdAt ?? Date.now(),
     updatedAt: raw.updatedAt,
   };
   await setDoc(activityDoc(uid, id), fields);
   if (fields.remindAt || activity.remindAt) {
     await syncReminder(uid, { id, ...fields });
+  }
+  if (shouldReward) {
+    void rewardPetForTaskCompletion(uid).then((reward) => {
+      if (!reward) return;
+      toast(
+        reward.leveledUp
+          ? `🐼 ${reward.name} subiu para o nível ${reward.level}! (+${reward.coinsEarned} bambus)`
+          : `🐼 +${reward.coinsEarned} moedas de bambu para ${reward.name}!`,
+      );
+    });
   }
 }
 

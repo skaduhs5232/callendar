@@ -8,6 +8,8 @@ import { CalendarArrowDown, CheckCircle2, Plus, Sparkles } from "lucide-react";
 import { groupByDate, useActivitiesInRange, type Activity } from "@/lib/activities";
 import { useAuth } from "@/lib/auth-context";
 import {
+  formatDateRange,
+  formatTimeRange,
   monthGrid,
   monthName,
   monthRange,
@@ -44,7 +46,10 @@ function MonthView({ user, year, monthIndex }: { user: User; year: number; month
   const [day, setDay] = useSelectedDay();
   const range = monthRange(year, monthIndex);
   const { activities, loading, error } = useActivitiesInRange(user.uid, range.start, range.end);
-  const byDate = useMemo(() => groupByDate(activities), [activities]);
+  const byDate = useMemo(
+    () => groupByDate(activities, { start: range.start, end: range.end }),
+    [activities, range.start, range.end],
+  );
   const first = new Date(year, monthIndex, 1);
   const days = monthGrid(year, monthIndex);
   const name = monthName(monthIndex);
@@ -53,7 +58,9 @@ function MonthView({ user, year, monthIndex }: { user: User; year: number; month
   const prev = new Date(year, monthIndex - 1, 1);
   const next = new Date(year, monthIndex + 1, 1);
   const isCurrentMonth = today.slice(0, 7) === range.start.slice(0, 7);
-  const highlights = activities.filter((a) => a.isFeatured).sort((a, b) => a.date.localeCompare(b.date));
+  const highlights = activities
+    .filter((a) => a.isFeatured)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order);
   const doneCount = activities.filter((a) => a.status === "feito").length;
   const pct = activities.length > 0 ? Math.round((doneCount / activities.length) * 100) : 0;
 
@@ -202,14 +209,16 @@ function DayCell({
     );
   }
 
-  const featured = items?.find((a) => a.isFeatured);
+  const featuredItems = items?.filter((a) => a.isFeatured) ?? [];
   const preview = (items ?? []).slice(0, 3);
   const total = items?.length ?? 0;
   const extraCount = total - Math.min(2, preview.length);
   const extraCountXl = total - preview.length;
   const label = [
     `${date.getDate()} de ${monthName}`,
-    featured ? `destaque: ${featured.title}` : null,
+    featuredItems.length > 0
+      ? `${featuredItems.length === 1 ? "destaque" : "destaques"}: ${featuredItems.map((f) => f.title).join(", ")}`
+      : null,
     total ? `${total} ${total === 1 ? "atividade" : "atividades"}` : "sem atividades",
   ]
     .filter(Boolean)
@@ -247,33 +256,83 @@ function DayCell({
 
       {preview.length > 0 && (
         <span className="hidden w-full min-w-0 flex-col gap-0.5 md:flex">
-          {preview.map((item, index) => (
-            <span
-              key={item.id}
-              className={`min-w-0 items-center gap-1.5 ${index >= 2 ? "hidden xl:flex" : "flex"}`}
-            >
+          {preview.map((item, index) => {
+            const itemColor =
+              taskColorHex(item.color) ??
+              (item.isFeatured ? "var(--color-sceptre)" : "var(--color-accent)");
+            const isSpan = Boolean(item.endDate && item.endDate > item.date);
+            const timeLabel = formatTimeRange(item.startTime, item.endTime);
+
+            if (isSpan) {
+              const isSpanStart = item.date === dateKey;
+              const isSpanEnd = item.endDate === dateKey;
+              const roundLeft = isSpanStart || date.getDay() === 0;
+              const roundRight = isSpanEnd || date.getDay() === 6;
+
+              return (
+                <span
+                  key={item.id}
+                  title={`${item.title} (${formatDateRange(item.date, item.endDate!)}${timeLabel ? ` · ${timeLabel}` : ""})`}
+                  className={`min-w-0 items-center gap-1 py-0.5 ${
+                    roundLeft ? "rounded-l-md pl-1.5" : "-ml-2 pl-2"
+                  } ${roundRight ? "rounded-r-md pr-1.5" : "-mr-2 pr-2"} ${
+                    index >= 2 ? "hidden xl:flex" : "flex"
+                  }`}
+                  style={{
+                    backgroundColor: `color-mix(in srgb, ${itemColor} 16%, transparent)`,
+                    borderLeft: isSpanStart ? `2.5px solid ${itemColor}` : undefined,
+                  }}
+                >
+                  {item.startTime && (
+                    <span className="shrink-0 text-[10px] font-semibold tabular-nums text-soil">
+                      {item.startTime}
+                    </span>
+                  )}
+                  <span
+                    className={`truncate text-[11.5px] leading-tight ${
+                      item.status === "feito"
+                        ? "text-soil/65 line-through"
+                        : item.isFeatured
+                          ? "font-semibold text-sceptre"
+                          : "font-medium text-ink"
+                    }`}
+                  >
+                    {item.title}
+                  </span>
+                </span>
+              );
+            }
+
+            return (
               <span
-                className="size-1.5 shrink-0 rounded-full"
-                style={{
-                  backgroundColor:
-                    taskColorHex(item.color) ??
-                    (item.isFeatured ? "var(--color-sceptre)" : "var(--color-accent)"),
-                }}
-                aria-hidden="true"
-              />
-              <span
-                className={`truncate text-[12px] leading-tight ${
-                  item.status === "feito"
-                    ? "text-soil/65 line-through"
-                    : item.isFeatured
-                      ? "font-medium text-sceptre"
-                      : "text-ink"
-                }`}
+                key={item.id}
+                title={timeLabel ? `${timeLabel} · ${item.title}` : item.title}
+                className={`min-w-0 items-center gap-1.5 ${index >= 2 ? "hidden xl:flex" : "flex"}`}
               >
-                {item.title}
+                <span
+                  className="size-1.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: itemColor }}
+                  aria-hidden="true"
+                />
+                {item.startTime && (
+                  <span className="shrink-0 text-[10px] font-medium tabular-nums text-soil">
+                    {item.startTime}
+                  </span>
+                )}
+                <span
+                  className={`truncate text-[12px] leading-tight ${
+                    item.status === "feito"
+                      ? "text-soil/65 line-through"
+                      : item.isFeatured
+                        ? "font-medium text-sceptre"
+                        : "text-ink"
+                  }`}
+                >
+                  {item.title}
+                </span>
               </span>
-            </span>
-          ))}
+            );
+          })}
           {extraCount > 0 && (
             <span
               className={`pl-3 text-[11px] font-medium tabular-nums text-soil ${

@@ -1,5 +1,6 @@
 import {
   addDays,
+  differenceInCalendarDays,
   eachDayOfInterval,
   endOfMonth,
   endOfWeek,
@@ -13,6 +14,17 @@ import { ptBR } from "date-fns/locale";
 export type DateKey = string;
 
 export const WEEK_OPTIONS = { weekStartsOn: 0 as const, locale: ptBR };
+
+const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export function isValidDateKey(value: unknown): value is DateKey {
+  return typeof value === "string" && DATE_KEY_RE.test(value);
+}
+
+export function isValidTime(value: unknown): value is string {
+  return typeof value === "string" && TIME_RE.test(value);
+}
 
 export function toKey(date: Date): DateKey {
   return format(date, "yyyy-MM-dd");
@@ -28,6 +40,19 @@ export function todayKey(): DateKey {
 
 export function nextDayKey(key: DateKey): DateKey {
   return toKey(addDays(fromKey(key), 1));
+}
+
+export function prevDayKey(key: DateKey): DateKey {
+  return toKey(addDays(fromKey(key), -1));
+}
+
+export function diffDays(start: DateKey, end: DateKey): number {
+  return differenceInCalendarDays(fromKey(end), fromKey(start));
+}
+
+export function eachDateKeyInRange(start: DateKey, end: DateKey): DateKey[] {
+  if (end <= start) return [start];
+  return eachDayOfInterval({ start: fromKey(start), end: fromKey(end) }).map(toKey);
 }
 
 export function monthGrid(year: number, monthIndex: number): Date[] {
@@ -70,6 +95,66 @@ export function formatDateTimeLocal(ms: number): string {
 
 export function formatReminder(ms: number): string {
   return format(new Date(ms), "d MMM, HH:mm", { locale: ptBR });
+}
+
+export function formatBrDate(key: DateKey): string {
+  const [y, m, d] = key.split("-");
+  return `${d}/${m}/${y}`;
+}
+
+export function formatBrShortDate(key: DateKey): string {
+  const [, m, d] = key.split("-");
+  return `${d}/${m}`;
+}
+
+function shortMonth(date: Date): string {
+  return format(date, "MMM", { locale: ptBR }).replace(/\.$/, "");
+}
+
+export function formatDateRange(start: DateKey, end: DateKey): string {
+  if (end <= start) return formatBrShortDate(start);
+  const s = fromKey(start);
+  const e = fromKey(end);
+  if (start.slice(0, 7) === end.slice(0, 7)) {
+    return `${s.getDate()} – ${e.getDate()} ${shortMonth(e)}`;
+  }
+  if (start.slice(0, 4) === end.slice(0, 4)) {
+    return `${s.getDate()} ${shortMonth(s)} – ${e.getDate()} ${shortMonth(e)}`;
+  }
+  return `${s.getDate()} ${shortMonth(s)} ${s.getFullYear()} – ${e.getDate()} ${shortMonth(e)} ${e.getFullYear()}`;
+}
+
+export function formatTimeRange(
+  startTime?: string | null,
+  endTime?: string | null,
+): string | null {
+  const start = isValidTime(startTime) ? startTime : null;
+  const end = isValidTime(endTime) ? endTime : null;
+  if (start && end) return `${start} – ${end}`;
+  if (start) return start;
+  if (end) return `até ${end}`;
+  return null;
+}
+
+export function formatShortHighlightDay(start: DateKey, end?: DateKey | null): string {
+  const startDay = Number(start.slice(8));
+  if (!end || end <= start) return String(startDay);
+  const endDay = Number(end.slice(8));
+  if (start.slice(0, 7) === end.slice(0, 7)) {
+    return `${startDay}–${endDay}`;
+  }
+  const endMonth = Number(end.slice(5, 7));
+  return `${startDay}–${endDay}/${endMonth}`;
+}
+
+export function combineDateAndTimeLocal(date: DateKey, time: string): string {
+  return `${date}T${time}`;
+}
+
+export function toLocalDateTimeIso(date: DateKey, time: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  const [hh, mm] = time.split(":").map(Number);
+  return format(new Date(y!, (m ?? 1) - 1, d ?? 1, hh ?? 0, mm ?? 0), "yyyy-MM-dd'T'HH:mm:ssXXX");
 }
 
 function capitalize(value: string) {

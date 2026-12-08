@@ -3,9 +3,12 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { addDays } from "date-fns";
 import {
+  Bell,
   CalendarArrowDown,
+  CalendarRange,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Columns3,
   List,
   Plus,
@@ -19,6 +22,7 @@ import type { User } from "firebase/auth";
 import {
   activityErrorMessage,
   createRecurringActivities,
+  MAX_FEATURED_PER_DAY,
   setFeatured,
   sortActivities,
   swapOrder,
@@ -26,9 +30,18 @@ import {
   type Activity,
   type ActivityStatus,
 } from "@/lib/activities";
-import type { TaskColor } from "@/lib/colors";
+import { taskColorHex, type TaskColor } from "@/lib/colors";
 import { fireConfetti } from "@/lib/confetti";
-import { formatLongDay, fromKey, toKey, todayKey, type DateKey } from "@/lib/dates";
+import {
+  combineDateAndTimeLocal,
+  formatDateRange,
+  formatLongDay,
+  formatTimeRange,
+  fromKey,
+  toKey,
+  todayKey,
+  type DateKey,
+} from "@/lib/dates";
 import { defaultRecurrenceConfig, type RecurrenceConfig } from "@/lib/recurrence";
 import { useCalendarActions } from "@/lib/use-calendar-actions";
 import { useDayView, type DayView } from "@/lib/use-day-view";
@@ -37,6 +50,12 @@ import { Button } from "@/components/ui/button";
 import { ColorPicker } from "@/components/ui/color-picker";
 import { HamsterLoader } from "@/components/ui/hamster-loader";
 import { RecurrencePicker } from "@/components/ui/recurrence-picker";
+import {
+  ScheduleFields,
+  scheduleToPayload,
+  validateSchedule,
+  type ScheduleValue,
+} from "@/components/ui/schedule-fields";
 import type { Origin } from "./activity-item";
 import { DayBoard } from "./day-board";
 import { DayListView, type ListFilter } from "./day-list-view";
@@ -152,7 +171,7 @@ export function DayPanel({ user, settings, day, onChangeDay }: Props) {
 function DayContent({ user, settings, day, onChangeDay }: Props & { day: DateKey }) {
   const { activities, loading } = useActivitiesInRange(user.uid, day, day);
   const sorted = useMemo(() => sortActivities(activities), [activities]);
-  const featured = sorted.find((a) => a.isFeatured) ?? null;
+  const featured = useMemo(() => sorted.filter((a) => a.isFeatured), [sorted]);
   const [view, setView] = useDayView();
   const [filter, setFilter] = useState<ListFilter>("todas");
   const calendar = useCalendarActions(user, settings);
@@ -172,7 +191,10 @@ function DayContent({ user, settings, day, onChangeDay }: Props & { day: DateKey
 
   async function onToggleFeatured(activity: Activity) {
     try {
-      await setFeatured(user.uid, activity, sorted);
+      const result = await setFeatured(user.uid, activity, sorted);
+      if (result === "limit") {
+        toast.info(`Você pode escolher até ${MAX_FEATURED_PER_DAY} destaques por dia.`);
+      }
     } catch (err) {
       toast.error(activityErrorMessage(err, "Não foi possível alterar o destaque."));
     }
@@ -388,22 +410,73 @@ function ViewToggle({ value, onChange }: { value: DayView; onChange: (v: DayView
   );
 }
 
-function FeaturedCard({ featured, compact }: { featured: Activity | null; compact: boolean }) {
+function FeaturedCard({ featured, compact }: { featured: Activity[]; compact: boolean }) {
+  const plural = featured.length > 1;
+
   return (
-    <section aria-label="Destaque do dia" className={compact ? "" : "mb-6"}>
-      {featured ? (
+    <section aria-label={plural ? "Destaques do dia" : "Destaque do dia"} className={compact ? "" : "mb-6"}>
+      {featured.length > 0 ? (
         <div className="rounded-xl border border-sceptre/25 bg-surface/80 p-4 shadow-2xs">
-          <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-sceptre">
-            <Sparkles className="size-3.5 text-accent" aria-hidden="true" />
-            Destaque do dia
+          <p className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-sceptre">
+            <span className="flex items-center gap-1.5">
+              <Sparkles className="size-3.5 text-accent" aria-hidden="true" />
+              {plural ? "Destaques do dia" : "Destaque do dia"}
+            </span>
+            <span className="rounded-full bg-cerulean/60 px-2 py-0.5 text-[10px] tracking-normal tabular-nums text-ink">
+              {featured.length}/{MAX_FEATURED_PER_DAY}
+            </span>
           </p>
-          <p className="mt-1.5 font-serif text-xl italic leading-snug break-words text-ink">
-            {featured.title}
-          </p>
+
+          <ul className={plural ? "mt-2.5 divide-y divide-soil/10" : "mt-1.5"}>
+            {featured.map((item) => {
+              const hasSpan = Boolean(item.endDate && item.endDate > item.date);
+              const timeRange = formatTimeRange(item.startTime, item.endTime);
+              const dotColor = taskColorHex(item.color) ?? "var(--color-sceptre)";
+
+              return (
+                <li key={item.id} className={plural ? "py-2 first:pt-0 last:pb-0" : ""}>
+                  <div className="flex items-baseline gap-2">
+                    {plural && (
+                      <span
+                        className="mt-1.5 size-2 shrink-0 self-start rounded-full"
+                        style={{ backgroundColor: dotColor }}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className={`font-serif italic leading-snug break-words ${
+                          plural ? "text-[17px]" : "text-xl"
+                        } ${item.status === "feito" ? "text-soil/70 line-through" : "text-ink"}`}
+                      >
+                        {item.title}
+                      </p>
+                      {(hasSpan || timeRange) && (
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-soil tabular-nums">
+                          {hasSpan && (
+                            <span className="inline-flex items-center gap-1">
+                              <CalendarRange className="size-3 text-sceptre" aria-hidden="true" />
+                              {formatDateRange(item.date, item.endDate!)}
+                            </span>
+                          )}
+                          {timeRange && (
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="size-3 text-sceptre" aria-hidden="true" />
+                              {timeRange}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         </div>
       ) : (
         <p className="text-sm leading-relaxed text-pretty text-soil">
-          Marque uma atividade com a estrela para que ela apareça como destaque no mês e no ano.
+          Marque até {MAX_FEATURED_PER_DAY} atividades com a estrela para que apareçam como destaque no mês e no ano.
         </p>
       )}
     </section>
@@ -424,6 +497,13 @@ function AddActivityForm({
   const [title, setTitle] = useState("");
   const [titleError, setTitleError] = useState<string | null>(null);
   const [showOptions, setShowOptions] = useState(false);
+  const [schedule, setSchedule] = useState<ScheduleValue>({
+    date: day,
+    endDate: "",
+    startTime: "",
+    endTime: "",
+  });
+  const [scheduleError, setScheduleError] = useState<string | null>(null);
   const [color, setColor] = useState<TaskColor | null>(null);
   const [notes, setNotes] = useState("");
   const [remind, setRemind] = useState("");
@@ -433,7 +513,13 @@ function AddActivityForm({
   const [adding, setAdding] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const hasExtraOptions = Boolean(
-    color || notes.trim() || remind || recurrence.preset !== "none",
+    schedule.endDate ||
+      schedule.startTime ||
+      schedule.endTime ||
+      color ||
+      notes.trim() ||
+      remind ||
+      recurrence.preset !== "none",
   );
 
   async function onAdd(event: FormEvent) {
@@ -444,13 +530,20 @@ function AddActivityForm({
       inputRef.current?.focus();
       return;
     }
+    const schedErr = validateSchedule(schedule);
+    if (schedErr) {
+      setScheduleError(schedErr);
+      setShowOptions(true);
+      return;
+    }
+    const schedulePayload = scheduleToPayload(schedule);
     setAdding(true);
     try {
       const count = await createRecurringActivities(
         user.uid,
         {
           title: value,
-          date: day,
+          ...schedulePayload,
           color,
           notes: notes.trim(),
           remindAt: remind ? new Date(remind).getTime() : null,
@@ -460,6 +553,8 @@ function AddActivityForm({
       );
       setTitle("");
       setTitleError(null);
+      setScheduleError(null);
+      setSchedule({ date: day, endDate: "", startTime: "", endTime: "" });
       setColor(null);
       setNotes("");
       setRemind("");
@@ -503,8 +598,8 @@ function AddActivityForm({
           type="button"
           onClick={() => setShowOptions((v) => !v)}
           aria-expanded={showOptions}
-          aria-label="Cor, descrição, lembrete e repetição"
-          title="Cor, descrição, lembrete e repetição"
+          aria-label="Período, horário, cor, descrição, lembrete e repetição"
+          title="Período, horário, cor, descrição, lembrete e repetição"
           className={`pressable relative inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border transition-colors duration-150 ${
             hasExtraOptions || showOptions
               ? "border-sceptre bg-cerulean/75 text-sceptre"
@@ -540,6 +635,17 @@ function AddActivityForm({
         <div className="accordion-inner">
           {showOptions && (
             <div className="space-y-3 rounded-xl border border-soil/20 bg-surface/70 p-3.5">
+              <ScheduleFields
+                idPrefix="new-activity"
+                value={schedule}
+                onChange={(next) => {
+                  setSchedule(next);
+                  if (scheduleError) setScheduleError(null);
+                }}
+                error={scheduleError}
+                showStartDate={false}
+              />
+
               <ColorPicker value={color} onChange={setColor} label="Cor do evento" />
 
               <div className="space-y-1">
@@ -557,10 +663,38 @@ function AddActivityForm({
                 />
               </div>
 
-              <div className="space-y-1">
-                <label htmlFor="new-activity-remind" className="block text-xs font-medium text-soil">
-                  Lembrete (opcional)
-                </label>
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label
+                    htmlFor="new-activity-remind"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-soil"
+                  >
+                    <Bell className="size-3.5 text-sceptre" aria-hidden="true" />
+                    Lembrete / Notificação (opcional)
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    {schedule.startTime && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRemind(combineDateAndTimeLocal(schedule.date, schedule.startTime))
+                        }
+                        className="pressable cursor-pointer rounded-md border border-soil/25 bg-surface px-2 py-0.5 text-[11px] font-medium text-ink/85 transition-colors duration-150 hover-fine:border-sceptre/50 hover-fine:text-sceptre"
+                      >
+                        Usar início
+                      </button>
+                    )}
+                    {remind && (
+                      <button
+                        type="button"
+                        onClick={() => setRemind("")}
+                        className="pressable cursor-pointer rounded-md px-1.5 py-0.5 text-[11px] font-medium text-soil transition-colors duration-150 hover-fine:bg-soil/10 hover-fine:text-ink"
+                      >
+                        Limpar
+                      </button>
+                    )}
+                  </div>
+                </div>
                 <input
                   id="new-activity-remind"
                   name="lembrete"

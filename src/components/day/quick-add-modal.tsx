@@ -2,8 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { Dialog } from "@base-ui/react/dialog";
-import { addDays } from "date-fns";
-import { CalendarPlus, Star, X } from "lucide-react";
+import { Bell, CalendarPlus, Star, X } from "lucide-react";
 import { toast } from "sonner";
 import type { User } from "firebase/auth";
 import {
@@ -12,12 +11,18 @@ import {
   type ActivityStatus,
 } from "@/lib/activities";
 import type { TaskColor } from "@/lib/colors";
-import { toKey, todayKey, type DateKey } from "@/lib/dates";
+import { combineDateAndTimeLocal, type DateKey } from "@/lib/dates";
 import { defaultRecurrenceConfig, type RecurrenceConfig } from "@/lib/recurrence";
 import { dispatchSelectDay } from "@/lib/use-selected-day";
 import { Button } from "@/components/ui/button";
 import { ColorPicker } from "@/components/ui/color-picker";
 import { RecurrencePicker } from "@/components/ui/recurrence-picker";
+import {
+  ScheduleFields,
+  scheduleToPayload,
+  validateSchedule,
+  type ScheduleValue,
+} from "@/components/ui/schedule-fields";
 import { StatusSelect } from "@/components/ui/status-select";
 
 type Props = {
@@ -27,10 +32,15 @@ type Props = {
   onClose: () => void;
 };
 
+function emptySchedule(date: DateKey): ScheduleValue {
+  return { date, endDate: "", startTime: "", endTime: "" };
+}
+
 export function QuickAddModal({ open, user, initialDay, onClose }: Props) {
   const [title, setTitle] = useState("");
   const [titleError, setTitleError] = useState<string | null>(null);
-  const [date, setDate] = useState<DateKey>(initialDay);
+  const [schedule, setSchedule] = useState<ScheduleValue>(() => emptySchedule(initialDay));
+  const [scheduleError, setScheduleError] = useState<string | null>(null);
   const [prevOpen, setPrevOpen] = useState(open);
   const [status, setStatus] = useState<ActivityStatus>("a_fazer");
   const [color, setColor] = useState<TaskColor | null>(null);
@@ -46,15 +56,21 @@ export function QuickAddModal({ open, user, initialDay, onClose }: Props) {
   if (open !== prevOpen) {
     setPrevOpen(open);
     if (open) {
-      setDate(initialDay);
+      setSchedule(emptySchedule(initialDay));
+      setScheduleError(null);
       setTitleError(null);
       setColor(null);
       setRecurrence(defaultRecurrenceConfig(initialDay));
     }
   }
 
-  const today = todayKey();
-  const tomorrow = toKey(addDays(new Date(), 1));
+  function onScheduleChange(next: ScheduleValue) {
+    setSchedule(next);
+    if (scheduleError) setScheduleError(null);
+    if (next.date && next.date !== schedule.date && recurrence.preset === "none") {
+      setRecurrence(defaultRecurrenceConfig(next.date));
+    }
+  }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -64,15 +80,20 @@ export function QuickAddModal({ open, user, initialDay, onClose }: Props) {
       titleRef.current?.focus();
       return;
     }
-    if (!date) return;
+    const schedErr = validateSchedule(schedule);
+    if (schedErr) {
+      setScheduleError(schedErr);
+      return;
+    }
 
+    const payload = scheduleToPayload(schedule);
     setSaving(true);
     try {
       const createdCount = await createRecurringActivities(
         user.uid,
         {
           title: cleanTitle,
-          date,
+          ...payload,
           status,
           color,
           notes: notes.trim(),
@@ -89,20 +110,22 @@ export function QuickAddModal({ open, user, initialDay, onClose }: Props) {
         {
           action: {
             label: "Abrir dia",
-            onClick: () => dispatchSelectDay(date),
+            onClick: () => dispatchSelectDay(payload.date),
           },
         },
       );
       setTitle("");
       setTitleError(null);
+      setScheduleError(null);
       setColor(null);
       setNotes("");
       setRemind("");
       setStatus("a_fazer");
       setIsFeatured(false);
-      setRecurrence(defaultRecurrenceConfig(date));
+      setSchedule(emptySchedule(payload.date));
+      setRecurrence(defaultRecurrenceConfig(payload.date));
       onClose();
-      dispatchSelectDay(date);
+      dispatchSelectDay(payload.date);
     } catch (err) {
       toast.error(activityErrorMessage(err, "Não foi possível adicionar o evento."));
     } finally {
@@ -129,7 +152,7 @@ export function QuickAddModal({ open, user, initialDay, onClose }: Props) {
                     Novo evento
                   </Dialog.Title>
                   <Dialog.Description className="text-xs text-soil">
-                    Adicione direto no seu calendário, com ou sem repetição
+                    Defina período, horário, cor ou repetição no seu calendário
                   </Dialog.Description>
                 </div>
               </div>
@@ -169,87 +192,19 @@ export function QuickAddModal({ open, user, initialDay, onClose }: Props) {
                 )}
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <label htmlFor="quick-date" className="block text-xs font-medium text-soil">
-                    Data inicial
-                  </label>
-                  <input
-                    id="quick-date"
-                    type="date"
-                    value={date}
-                    onChange={(e) => {
-                      const nextDate = e.target.value;
-                      setDate(nextDate);
-                      if (nextDate && recurrence.preset === "none") {
-                        setRecurrence(defaultRecurrenceConfig(nextDate));
-                      }
-                    }}
-                    required
-                    className="h-10 w-full rounded-lg border border-soil/30 bg-surface px-3 text-sm text-ink transition-colors duration-150 focus:border-sceptre focus:outline-none"
-                  />
-                  <div className="flex gap-1.5 pt-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setDate(today)}
-                      className={`pressable cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors duration-150 ${
-                        date === today
-                          ? "border-sceptre bg-sceptre text-on-sceptre"
-                          : "border-soil/25 bg-surface text-ink/85 hover-fine:border-soil/50 hover-fine:text-ink"
-                      }`}
-                    >
-                      Hoje
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDate(tomorrow)}
-                      className={`pressable cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors duration-150 ${
-                        date === tomorrow
-                          ? "border-sceptre bg-sceptre text-on-sceptre"
-                          : "border-soil/25 bg-surface text-ink/85 hover-fine:border-soil/50 hover-fine:text-ink"
-                      }`}
-                    >
-                      Amanhã
-                    </button>
-                  </div>
-                </div>
+              <ScheduleFields
+                idPrefix="quick"
+                value={schedule}
+                onChange={onScheduleChange}
+                error={scheduleError}
+                showStartDate
+                showDateShortcuts
+              />
 
+              <div className="flex flex-wrap items-end justify-between gap-3">
                 <div className="space-y-1.5">
                   <span className="block text-xs font-medium text-soil">Status inicial</span>
                   <StatusSelect value={status} onChange={(next) => setStatus(next)} size="md" />
-                </div>
-              </div>
-
-              <ColorPicker value={color} onChange={setColor} label="Cor do evento" />
-
-              <RecurrencePicker startDate={date} value={recurrence} onChange={setRecurrence} />
-
-              <div className="space-y-1.5">
-                <label htmlFor="quick-notes" className="block text-xs font-medium text-soil">
-                  Descrição (opcional)
-                </label>
-                <textarea
-                  id="quick-notes"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  rows={2}
-                  placeholder="Detalhes, links, observações…"
-                  className="w-full resize-y rounded-lg border border-soil/30 bg-surface px-3 py-2 text-sm text-ink placeholder:text-soil/60 transition-colors duration-150 focus:border-sceptre focus:outline-none"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-end justify-between gap-3">
-                <div className="min-w-0 flex-1 space-y-1">
-                  <label htmlFor="quick-remind" className="block text-xs font-medium text-soil">
-                    Lembrete (opcional)
-                  </label>
-                  <input
-                    id="quick-remind"
-                    type="datetime-local"
-                    value={remind}
-                    onChange={(e) => setRemind(e.target.value)}
-                    className="h-9 w-full rounded-lg border border-soil/30 bg-surface px-2.5 text-xs text-ink focus:border-sceptre focus:outline-none"
-                  />
                 </div>
 
                 <button
@@ -269,6 +224,69 @@ export function QuickAddModal({ open, user, initialDay, onClose }: Props) {
                   />
                   Destaque
                 </button>
+              </div>
+
+              <ColorPicker value={color} onChange={setColor} label="Cor do evento" />
+
+              <RecurrencePicker
+                startDate={schedule.date || initialDay}
+                value={recurrence}
+                onChange={setRecurrence}
+              />
+
+              <div className="space-y-1.5">
+                <label htmlFor="quick-notes" className="block text-xs font-medium text-soil">
+                  Descrição (opcional)
+                </label>
+                <textarea
+                  id="quick-notes"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  rows={2}
+                  placeholder="Detalhes, links, observações…"
+                  className="w-full resize-y rounded-lg border border-soil/30 bg-surface px-3 py-2 text-sm text-ink placeholder:text-soil/60 transition-colors duration-150 focus:border-sceptre focus:outline-none"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label
+                    htmlFor="quick-remind"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-soil"
+                  >
+                    <Bell className="size-3.5 text-sceptre" aria-hidden="true" />
+                    Lembrete / Notificação (opcional)
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    {schedule.date && schedule.startTime && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRemind(combineDateAndTimeLocal(schedule.date, schedule.startTime))
+                        }
+                        className="pressable cursor-pointer rounded-md border border-soil/25 bg-surface px-2 py-0.5 text-[11px] font-medium text-ink/85 transition-colors duration-150 hover-fine:border-sceptre/50 hover-fine:text-sceptre"
+                      >
+                        Usar início
+                      </button>
+                    )}
+                    {remind && (
+                      <button
+                        type="button"
+                        onClick={() => setRemind("")}
+                        className="pressable cursor-pointer rounded-md px-1.5 py-0.5 text-[11px] font-medium text-soil transition-colors duration-150 hover-fine:bg-soil/10 hover-fine:text-ink"
+                      >
+                        Limpar
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <input
+                  id="quick-remind"
+                  type="datetime-local"
+                  value={remind}
+                  onChange={(e) => setRemind(e.target.value)}
+                  className="h-10 w-full min-w-0 rounded-lg border border-soil/30 bg-surface px-2.5 text-base text-ink focus:border-sceptre focus:outline-none sm:h-9 sm:text-xs"
+                />
               </div>
               </div>
 

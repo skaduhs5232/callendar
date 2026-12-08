@@ -15,9 +15,18 @@ import {
   type DocumentData,
 } from "firebase/firestore";
 import { useEffect, useState } from "react";
+import { addDays } from "date-fns";
 import { isTaskColor, taskColorHex, type TaskColor } from "./colors";
 import { db } from "./firebase";
-import type { DateKey } from "./dates";
+import {
+  diffDays,
+  eachDateKeyInRange,
+  fromKey,
+  isValidDateKey,
+  isValidTime,
+  toKey,
+  type DateKey,
+} from "./dates";
 import { buildRecurrenceOccurrences, type RecurrenceConfig } from "./recurrence";
 
 export const STATUSES = ["a_fazer", "em_andamento", "pausado", "feito"] as const;
@@ -35,6 +44,9 @@ export type Activity = {
   title: string;
   notes?: string;
   date: DateKey;
+  endDate?: DateKey | null;
+  startTime?: string | null;
+  endTime?: string | null;
   status: ActivityStatus;
   isFeatured: boolean;
   order: number;
@@ -53,6 +65,9 @@ export type ActivityInput = Pick<Activity, "title" | "date"> &
     Pick<
       Activity,
       | "notes"
+      | "endDate"
+      | "startTime"
+      | "endTime"
       | "status"
       | "isFeatured"
       | "remindAt"
@@ -63,6 +78,14 @@ export type ActivityInput = Pick<Activity, "title" | "date"> &
       | "recurrenceLabel"
     >
   >;
+
+function normalizeEndDate(date: DateKey, endDate?: unknown): DateKey | null {
+  return isValidDateKey(endDate) && endDate > date ? endDate : null;
+}
+
+function normalizeTime(value?: unknown): string | null {
+  return isValidTime(value) ? value : null;
+}
 
 function activitiesCol(uid: string) {
   return collection(db(), "users", uid, "activities");
@@ -77,11 +100,15 @@ function reminderDoc(id: string) {
 }
 
 function fromDoc(id: string, data: DocumentData): Activity {
+  const date: DateKey = data.date;
   return {
     id,
     title: data.title ?? "",
     notes: data.notes ?? "",
-    date: data.date,
+    date,
+    endDate: normalizeEndDate(date, data.endDate),
+    startTime: normalizeTime(data.startTime),
+    endTime: normalizeTime(data.endTime),
     status: STATUSES.includes(data.status) ? data.status : "a_fazer",
     isFeatured: Boolean(data.isFeatured),
     order: typeof data.order === "number" ? data.order : 0,
@@ -120,12 +147,31 @@ export function sortActivities(list: Activity[]): Activity[] {
   return [...list].sort((a, b) => a.order - b.order || a.createdAt - b.createdAt);
 }
 
-export function groupByDate(list: Activity[]): Map<DateKey, Activity[]> {
+export function groupByDate(
+  list: Activity[],
+  clampRange?: { start: DateKey; end: DateKey },
+): Map<DateKey, Activity[]> {
   const map = new Map<DateKey, Activity[]>();
-  for (const item of list) {
-    const bucket = map.get(item.date);
+  const add = (dateKey: DateKey, item: Activity) => {
+    const bucket = map.get(dateKey);
     if (bucket) bucket.push(item);
-    else map.set(item.date, [item]);
+    else map.set(dateKey, [item]);
+  };
+
+  for (const item of list) {
+    const itemEnd = item.endDate && item.endDate > item.date ? item.endDate : item.date;
+    if (itemEnd === item.date) {
+      if (!clampRange || (item.date >= clampRange.start && item.date <= clampRange.end)) {
+        add(item.date, item);
+      }
+      continue;
+    }
+    const rangeStart = clampRange && clampRange.start > item.date ? clampRange.start : item.date;
+    const rangeEnd = clampRange && clampRange.end < itemEnd ? clampRange.end : itemEnd;
+    if (rangeStart > rangeEnd) continue;
+    for (const dateKey of eachDateKeyInRange(rangeStart, rangeEnd)) {
+      add(dateKey, item);
+    }
   }
   for (const [key, bucket] of map) map.set(key, sortActivities(bucket));
   return map;
@@ -147,22 +193,66 @@ export function useActivitiesInRange(
 
   useEffect(() => {
     if (!uid) return;
-    const q = query(
+    let active = true;
+    let startLoaded = false;
+    let spanLoaded = false;
+    let startDocs: Activity[] = [];
+    let spanDocs: Activity[] = [];
+
+    const publish = () => {
+      if (!active || !startLoaded || !spanLoaded) return;
+      const merged = new Map<string, Activity>();
+      for (const item of startDocs) merged.set(item.id, item);
+      for (const item of spanDocs) {
+        const effectiveEnd = item.endDate && item.endDate > item.date ? item.endDate : item.date;
+        if (item.date <= end && effectiveEnd >= start) {
+          merged.set(item.id, item);
+        }
+      }
+      const activities = Array.from(merged.values()).sort(
+        (a, b) => a.date.localeCompare(b.date) || a.order - b.order || a.createdAt - b.createdAt,
+      );
+      setState({ key, activities, error: null });
+    };
+
+    const handleError = (error: Error) => {
+      if (!active) return;
+      setState({ key, activities: [], error });
+    };
+
+    const qStart = query(
       activitiesCol(uid),
       where("date", ">=", start),
       where("date", "<=", end),
       orderBy("date"),
     );
-    return onSnapshot(
-      q,
-      (snap) =>
-        setState({
-          key,
-          activities: snap.docs.map((d) => fromDoc(d.id, d.data())),
-          error: null,
-        }),
-      (error) => setState({ key, activities: [], error }),
+    const qSpan = query(activitiesCol(uid), where("endDate", ">=", start));
+
+    const unsubStart = onSnapshot(
+      qStart,
+      (snap) => {
+        startDocs = snap.docs.map((d) => fromDoc(d.id, d.data()));
+        startLoaded = true;
+        publish();
+      },
+      handleError,
     );
+
+    const unsubSpan = onSnapshot(
+      qSpan,
+      (snap) => {
+        spanDocs = snap.docs.map((d) => fromDoc(d.id, d.data()));
+        spanLoaded = true;
+        publish();
+      },
+      handleError,
+    );
+
+    return () => {
+      active = false;
+      unsubStart();
+      unsubSpan();
+    };
   }, [uid, start, end, key]);
 
   const current = state?.key === key ? state : null;
@@ -197,6 +287,9 @@ export async function createActivity(uid: string, input: ActivityInput, order: n
     title: input.title.trim(),
     notes: input.notes?.trim() ?? "",
     date: input.date,
+    endDate: normalizeEndDate(input.date, input.endDate),
+    startTime: normalizeTime(input.startTime),
+    endTime: normalizeTime(input.endTime),
     status: input.status ?? "a_fazer",
     isFeatured: Boolean(input.isFeatured),
     order: Number.isFinite(order) ? order : now,
@@ -239,6 +332,10 @@ export async function createRecurringActivities(
     typeof input.remindAt === "number" && Number.isFinite(input.remindAt)
       ? new Date(input.remindAt)
       : null;
+  const normalizedBaseEnd = normalizeEndDate(input.date, input.endDate);
+  const spanDays = normalizedBaseEnd ? diffDays(input.date, normalizedBaseEnd) : 0;
+  const startTime = normalizeTime(input.startTime);
+  const endTime = normalizeTime(input.endTime);
 
   const batch = writeBatch(db());
   const remindersToSync: Pick<Activity, "id" | "title" | "date" | "remindAt" | "status">[] = [];
@@ -261,6 +358,9 @@ export async function createRecurringActivities(
       title: input.title.trim(),
       notes: input.notes?.trim() ?? "",
       date: dateKey,
+      endDate: spanDays > 0 ? toKey(addDays(fromKey(dateKey), spanDays)) : null,
+      startTime,
+      endTime,
       status: input.status ?? "a_fazer",
       isFeatured: Boolean(input.isFeatured),
       order: Number.isFinite(baseOrder) ? baseOrder + idx : now + idx,
@@ -325,6 +425,9 @@ export async function updateActivity(
     title: raw.title.trim(),
     notes: raw.notes?.trim() ?? "",
     date: raw.date,
+    endDate: normalizeEndDate(raw.date, raw.endDate),
+    startTime: normalizeTime(raw.startTime),
+    endTime: normalizeTime(raw.endTime),
     status: raw.status,
     isFeatured: Boolean(raw.isFeatured),
     order: typeof raw.order === "number" ? raw.order : 0,
@@ -354,6 +457,9 @@ export async function restoreActivity(uid: string, activity: Activity) {
   const fields = {
     ...raw,
     notes: raw.notes ?? "",
+    endDate: normalizeEndDate(raw.date, raw.endDate),
+    startTime: normalizeTime(raw.startTime),
+    endTime: normalizeTime(raw.endTime),
     color: raw.color ?? null,
     googleEventId: raw.googleEventId ?? null,
     remindAt: raw.remindAt ?? null,
@@ -365,18 +471,29 @@ export async function restoreActivity(uid: string, activity: Activity) {
   if (activity.remindAt) await syncReminder(uid, activity);
 }
 
-export async function setFeatured(uid: string, activity: Activity, dayActivities: Activity[]) {
-  const batch = writeBatch(db());
+export const MAX_FEATURED_PER_DAY = 3;
+
+export async function setFeatured(
+  uid: string,
+  activity: Activity,
+  dayActivities: Activity[],
+): Promise<"added" | "removed" | "limit"> {
   const makeFeatured = !activity.isFeatured;
-  const now = Date.now();
-  for (const item of dayActivities) {
-    if (item.id === activity.id) {
-      batch.update(activityDoc(uid, item.id), { isFeatured: makeFeatured, updatedAt: now });
-    } else if (makeFeatured && item.isFeatured) {
-      batch.update(activityDoc(uid, item.id), { isFeatured: false, updatedAt: now });
+  if (makeFeatured) {
+    const featuredCount = dayActivities.filter(
+      (item) => item.isFeatured && item.id !== activity.id,
+    ).length;
+    if (featuredCount >= MAX_FEATURED_PER_DAY) {
+      return "limit";
     }
   }
+  const batch = writeBatch(db());
+  batch.update(activityDoc(uid, activity.id), {
+    isFeatured: makeFeatured,
+    updatedAt: Date.now(),
+  });
   await batch.commit();
+  return makeFeatured ? "added" : "removed";
 }
 
 export async function swapOrder(uid: string, a: Activity, b: Activity) {

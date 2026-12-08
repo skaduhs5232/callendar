@@ -1,6 +1,6 @@
 import type { Activity } from "@/lib/activities";
 import { taskColorHex } from "@/lib/colors";
-import type { DateKey } from "@/lib/dates";
+import { formatShortHighlightDay, type DateKey } from "@/lib/dates";
 
 type Props = {
   items: Activity[];
@@ -21,8 +21,8 @@ export function Highlights({ items, limit = Infinity, onSelect }: Props) {
             onClick={() => onSelect(item.date)}
             className="group flex w-full cursor-pointer items-baseline gap-2.5 text-left"
           >
-            <span className="w-5 shrink-0 text-right text-xs font-semibold tabular-nums text-sceptre">
-              {Number(item.date.slice(8))}
+            <span className="min-w-5 shrink-0 text-right text-xs font-semibold tabular-nums text-sceptre">
+              {formatShortHighlightDay(item.date, item.endDate)}
             </span>
             <span
               className="size-1.5 shrink-0 self-center rounded-full"

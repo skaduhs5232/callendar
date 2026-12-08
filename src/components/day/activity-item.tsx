@@ -6,6 +6,8 @@ import {
   ArrowUp,
   Bell,
   CalendarArrowUp,
+  CalendarRange,
+  Clock,
   Pencil,
   Repeat,
   Star,
@@ -22,9 +24,21 @@ import {
   type ActivityStatus,
 } from "@/lib/activities";
 import { taskColorHex, type TaskColor } from "@/lib/colors";
-import { formatDateTimeLocal, formatReminder } from "@/lib/dates";
+import {
+  combineDateAndTimeLocal,
+  formatDateRange,
+  formatDateTimeLocal,
+  formatReminder,
+  formatTimeRange,
+} from "@/lib/dates";
 import { Button } from "@/components/ui/button";
 import { ColorPicker } from "@/components/ui/color-picker";
+import {
+  ScheduleFields,
+  scheduleToPayload,
+  validateSchedule,
+  type ScheduleValue,
+} from "@/components/ui/schedule-fields";
 import { StatusIcon } from "@/components/ui/status-icon";
 import { StatusSelect } from "@/components/ui/status-select";
 
@@ -110,6 +124,8 @@ export function ActivityItem({
   const [editing, setEditing] = useState(false);
   const editorId = useId();
   const done = activity.status === "feito";
+  const hasSpan = Boolean(activity.endDate && activity.endDate > activity.date);
+  const timeRange = formatTimeRange(activity.startTime, activity.endTime);
   const { accent, setStatus, remove, removeSeries } = useActivityActions(
     uid,
     activity,
@@ -154,6 +170,26 @@ export function ActivityItem({
 
           <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-soil">
             <StatusSelect value={activity.status} onChange={setStatus} size="sm" />
+
+            {hasSpan ? (
+              <span
+                title={`Período: ${formatDateRange(activity.date, activity.endDate!)}`}
+                className="inline-flex items-center gap-1 rounded-full border border-sceptre/25 bg-cerulean/45 px-2 py-0.5 text-[11px] font-medium tabular-nums text-ink"
+              >
+                <CalendarRange className="size-3 text-sceptre" aria-hidden="true" />
+                {formatDateRange(activity.date, activity.endDate!)}
+              </span>
+            ) : null}
+
+            {timeRange ? (
+              <span
+                title={`Horário: ${timeRange}`}
+                className="inline-flex items-center gap-1 rounded-full border border-soil/20 bg-surface px-2 py-0.5 text-[11px] font-medium tabular-nums text-ink/90"
+              >
+                <Clock className="size-3 text-sceptre" aria-hidden="true" />
+                {timeRange}
+              </span>
+            ) : null}
 
             {activity.recurrenceLabel ? (
               <span
@@ -282,6 +318,13 @@ export function ActivityEditor({
   onPushToCalendar,
 }: EditorProps) {
   const [title, setTitle] = useState(activity.title);
+  const [schedule, setSchedule] = useState<ScheduleValue>({
+    date: activity.date,
+    endDate: activity.endDate ?? "",
+    startTime: activity.startTime ?? "",
+    endTime: activity.endTime ?? "",
+  });
+  const [scheduleError, setScheduleError] = useState<string | null>(null);
   const [notes, setNotes] = useState(activity.notes ?? "");
   const [remind, setRemind] = useState(
     activity.remindAt ? formatDateTimeLocal(activity.remindAt) : "",
@@ -304,10 +347,17 @@ export function ActivityEditor({
       toast.error("O título não pode ficar em branco.");
       return;
     }
+    const schedErr = validateSchedule(schedule);
+    if (schedErr) {
+      setScheduleError(schedErr);
+      toast.error(schedErr);
+      return;
+    }
     setSaving(true);
     try {
       await updateActivity(uid, activity, {
         title: title.trim(),
+        ...scheduleToPayload(schedule),
         notes: notes.trim(),
         color,
         remindAt: remind ? new Date(remind).getTime() : null,
@@ -341,6 +391,17 @@ export function ActivityEditor({
         />
       </div>
 
+      <ScheduleFields
+        idPrefix={id}
+        value={schedule}
+        onChange={(next) => {
+          setSchedule(next);
+          if (scheduleError) setScheduleError(null);
+        }}
+        error={scheduleError}
+        showStartDate
+      />
+
       <ColorPicker value={color} onChange={onColorChange} label="Cor do evento" />
 
       <div className="space-y-1">
@@ -357,10 +418,38 @@ export function ActivityEditor({
         />
       </div>
 
-      <div className="space-y-1">
-        <label htmlFor={`${id}-remind`} className="text-xs font-medium text-soil">
-          Lembrete
-        </label>
+      <div className="space-y-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label
+            htmlFor={`${id}-remind`}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-soil"
+          >
+            <Bell className="size-3.5 text-sceptre" aria-hidden="true" />
+            Lembrete / Notificação (opcional)
+          </label>
+          <div className="flex items-center gap-1.5">
+            {schedule.date && schedule.startTime && (
+              <button
+                type="button"
+                onClick={() =>
+                  setRemind(combineDateAndTimeLocal(schedule.date, schedule.startTime))
+                }
+                className="pressable cursor-pointer rounded-md border border-soil/25 bg-surface px-2 py-0.5 text-[11px] font-medium text-ink/85 transition-colors duration-150 hover-fine:border-sceptre/50 hover-fine:text-sceptre"
+              >
+                Usar início
+              </button>
+            )}
+            {remind && (
+              <button
+                type="button"
+                onClick={() => setRemind("")}
+                className="pressable cursor-pointer rounded-md px-1.5 py-0.5 text-[11px] font-medium text-soil transition-colors duration-150 hover-fine:bg-soil/10 hover-fine:text-ink"
+              >
+                Limpar
+              </button>
+            )}
+          </div>
+        </div>
         <input
           id={`${id}-remind`}
           type="datetime-local"

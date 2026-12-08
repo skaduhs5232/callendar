@@ -40,7 +40,10 @@ export function YearScreen() {
     range.start,
     range.end,
   );
-  const byDate = useMemo(() => groupByDate(activities), [activities]);
+  const byDate = useMemo(
+    () => groupByDate(activities, { start: range.start, end: range.end }),
+    [activities, range.start, range.end],
+  );
   const scrolledYearRef = useRef<number | null>(null);
   const today = todayKey();
   const currentYear = Number(today.slice(0, 4));
@@ -147,10 +150,16 @@ function MonthBlock({ year, monthIndex, byDate, today, selected, onSelect }: Mon
   const days = monthGrid(year, monthIndex);
   const name = monthName(monthIndex);
   const highlights: Activity[] = [];
+  const seenHighlightIds = new Set<string>();
   for (const d of days) {
     if (!isSameMonth(d, first)) continue;
-    const featured = byDate.get(toKey(d))?.find((a) => a.isFeatured);
-    if (featured) highlights.push(featured);
+    const dayFeatured = byDate.get(toKey(d))?.filter((a) => a.isFeatured) ?? [];
+    for (const featured of dayFeatured) {
+      if (!seenHighlightIds.has(featured.id)) {
+        seenHighlightIds.add(featured.id);
+        highlights.push(featured);
+      }
+    }
   }
   const isCurrent = today.startsWith(toKey(first).slice(0, 7));
 
@@ -195,14 +204,17 @@ function MonthBlock({ year, monthIndex, byDate, today, selected, onSelect }: Mon
           const key = toKey(d);
           if (!isSameMonth(d, first)) return <span key={key} aria-hidden="true" />;
           const items = byDate.get(key);
-          const featured = items?.find((a) => a.isFeatured);
+          const dayFeatured = items?.filter((a) => a.isFeatured) ?? [];
+          const hasFeatured = dayFeatured.length > 0;
           const firstColor = items?.find((a) => a.color)?.color;
           const dotColor = taskColorHex(firstColor) ?? "var(--color-accent)";
           const isToday = key === today;
           const isSelected = key === selected;
           const label = [
             `${d.getDate()} de ${name}`,
-            featured ? `destaque: ${featured.title}` : null,
+            hasFeatured
+              ? `${dayFeatured.length === 1 ? "destaque" : "destaques"}: ${dayFeatured.map((f) => f.title).join(", ")}`
+              : null,
             items?.length ? `${items.length} ${items.length === 1 ? "atividade" : "atividades"}` : null,
           ]
             .filter(Boolean)
@@ -213,9 +225,9 @@ function MonthBlock({ year, monthIndex, byDate, today, selected, onSelect }: Mon
               type="button"
               onClick={() => onSelect(key)}
               aria-label={label}
-              title={featured?.title}
+              title={hasFeatured ? dayFeatured.map((f) => f.title).join(" · ") : undefined}
               className={`pressable relative mx-auto flex size-[min(2.25rem,11vw)] cursor-pointer items-center justify-center rounded-full tabular-nums text-sm sm:size-8 sm:text-[13px] transition-colors duration-150 ${
-                featured
+                hasFeatured
                   ? "bg-sceptre font-medium text-on-sceptre shadow-2xs"
                   : isSelected
                     ? "bg-cerulean text-ink"
@@ -223,7 +235,7 @@ function MonthBlock({ year, monthIndex, byDate, today, selected, onSelect }: Mon
               } ${isToday ? "ring-2 ring-accent ring-offset-2 ring-offset-surface" : ""}`}
             >
               {d.getDate()}
-              {!featured && items?.length ? (
+              {!hasFeatured && items?.length ? (
                 <span
                   className="absolute bottom-0.5 left-1/2 size-1.5 -translate-x-1/2 rounded-full"
                   style={{ backgroundColor: dotColor }}

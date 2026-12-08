@@ -1,5 +1,6 @@
 "use client";
 
+import { addHours, format } from "date-fns";
 import {
   GoogleAuthProvider,
   linkWithPopup,
@@ -7,7 +8,14 @@ import {
   type User,
 } from "firebase/auth";
 import { createActivity, findByGoogleEventIds, updateActivity, type Activity } from "./activities";
-import { fromKey, nextDayKey, toKey, type DateKey } from "./dates";
+import {
+  fromKey,
+  nextDayKey,
+  prevDayKey,
+  toKey,
+  toLocalDateTimeIso,
+  type DateKey,
+} from "./dates";
 
 const SCOPE = "https://www.googleapis.com/auth/calendar.events";
 const API = "https://www.googleapis.com/calendar/v3";
@@ -83,11 +91,38 @@ type GoogleEvent = {
   description?: string;
   status?: string;
   start?: { date?: string; dateTime?: string };
+  end?: { date?: string; dateTime?: string };
 };
 
-function eventDateKey(event: GoogleEvent): DateKey | null {
-  if (event.start?.date) return event.start.date;
-  if (event.start?.dateTime) return toKey(new Date(event.start.dateTime));
+function extractEventSchedule(event: GoogleEvent): {
+  date: DateKey;
+  endDate: DateKey | null;
+  startTime: string | null;
+  endTime: string | null;
+} | null {
+  if (event.start?.date) {
+    const date = event.start.date;
+    let endDate: DateKey | null = null;
+    if (event.end?.date) {
+      const inclusiveEnd = prevDayKey(event.end.date);
+      if (inclusiveEnd > date) endDate = inclusiveEnd;
+    }
+    return { date, endDate, startTime: null, endTime: null };
+  }
+  if (event.start?.dateTime) {
+    const startObj = new Date(event.start.dateTime);
+    const date = toKey(startObj);
+    const startTime = format(startObj, "HH:mm");
+    let endDate: DateKey | null = null;
+    let endTime: string | null = null;
+    if (event.end?.dateTime) {
+      const endObj = new Date(event.end.dateTime);
+      const endKey = toKey(endObj);
+      if (endKey > date) endDate = endKey;
+      endTime = format(endObj, "HH:mm");
+    }
+    return { date, endDate, startTime, endTime };
+  }
   return null;
 }
 
@@ -112,14 +147,17 @@ export async function pullEvents(
   let imported = 0;
   for (const event of data.items ?? []) {
     if (event.status === "cancelled" || existing.has(event.id)) continue;
-    const date = eventDateKey(event);
-    if (!date) continue;
+    const schedule = extractEventSchedule(event);
+    if (!schedule) continue;
     await createActivity(
       uid,
       {
         title: event.summary?.trim() || "Evento sem título",
         notes: event.description ?? "",
-        date,
+        date: schedule.date,
+        endDate: schedule.endDate,
+        startTime: schedule.startTime,
+        endTime: schedule.endTime,
         googleEventId: event.id,
       },
       Date.now() + imported,
@@ -130,11 +168,36 @@ export async function pullEvents(
 }
 
 export async function pushActivity(uid: string, calendarId: string, activity: Activity) {
+  const effectiveEnd =
+    activity.endDate && activity.endDate > activity.date ? activity.endDate : activity.date;
+
+  let startField: { date?: string; dateTime?: string };
+  let endField: { date?: string; dateTime?: string };
+
+  if (activity.startTime) {
+    startField = { dateTime: toLocalDateTimeIso(activity.date, activity.startTime) };
+    if (activity.endTime) {
+      const endKey =
+        effectiveEnd === activity.date && activity.endTime <= activity.startTime
+          ? nextDayKey(activity.date)
+          : effectiveEnd;
+      endField = { dateTime: toLocalDateTimeIso(endKey, activity.endTime) };
+    } else {
+      const [y, m, d] = effectiveEnd.split("-").map(Number);
+      const [hh, mm] = activity.startTime.split(":").map(Number);
+      const plusOne = addHours(new Date(y!, (m ?? 1) - 1, d ?? 1, hh ?? 0, mm ?? 0), 1);
+      endField = { dateTime: format(plusOne, "yyyy-MM-dd'T'HH:mm:ssXXX") };
+    }
+  } else {
+    startField = { date: activity.date };
+    endField = { date: nextDayKey(effectiveEnd) };
+  }
+
   const body = JSON.stringify({
     summary: activity.title,
     description: activity.notes || undefined,
-    start: { date: activity.date },
-    end: { date: nextDayKey(activity.date) },
+    start: startField,
+    end: endField,
   });
   const base = `/calendars/${encodeURIComponent(calendarId)}/events`;
   const event = activity.googleEventId

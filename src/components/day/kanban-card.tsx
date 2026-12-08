@@ -3,9 +3,19 @@
 import { memo, useId, useState } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Bell, CalendarArrowUp, GripVertical, Pencil, Repeat, Star, Trash2 } from "lucide-react";
+import {
+  Bell,
+  CalendarArrowUp,
+  CalendarRange,
+  Clock,
+  GripVertical,
+  Pencil,
+  Repeat,
+  Star,
+  Trash2,
+} from "lucide-react";
 import type { Activity } from "@/lib/activities";
-import { formatReminder } from "@/lib/dates";
+import { formatDateRange, formatReminder, formatTimeRange } from "@/lib/dates";
 import { StatusSelect } from "@/components/ui/status-select";
 import {
   ActivityEditor,
@@ -103,6 +113,8 @@ function CardBody({
     onCompleted,
   );
   const done = activity.status === "feito";
+  const hasSpan = Boolean(activity.endDate && activity.endDate > activity.date);
+  const timeRange = formatTimeRange(activity.startTime, activity.endTime);
 
   return (
     <article
@@ -159,6 +171,24 @@ function CardBody({
         {readOnly ? null : (
           <StatusSelect value={activity.status} onChange={setStatus} size="sm" />
         )}
+        {hasSpan ? (
+          <span
+            title={`Período: ${formatDateRange(activity.date, activity.endDate!)}`}
+            className="inline-flex max-w-full items-center gap-1 rounded-full border border-sceptre/25 bg-cerulean/45 px-2 py-0.5 text-[11px] font-medium tabular-nums text-ink"
+          >
+            <CalendarRange className="size-3 shrink-0 text-sceptre" aria-hidden="true" />
+            <span className="truncate">{formatDateRange(activity.date, activity.endDate!)}</span>
+          </span>
+        ) : null}
+        {timeRange ? (
+          <span
+            title={`Horário: ${timeRange}`}
+            className="inline-flex max-w-full items-center gap-1 rounded-full border border-soil/20 px-2 py-0.5 text-[11px] font-medium tabular-nums text-ink/90"
+          >
+            <Clock className="size-3 shrink-0 text-sceptre" aria-hidden="true" />
+            <span className="truncate">{timeRange}</span>
+          </span>
+        ) : null}
         {activity.recurrenceLabel ? (
           <span
             title={`Repete: ${activity.recurrenceLabel}`}

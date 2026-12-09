@@ -11,6 +11,7 @@ import {
   Clock,
   Columns3,
   ExternalLink,
+  LayoutTemplate,
   Link2,
   List,
   Plus,
@@ -60,9 +61,14 @@ import {
   validateSchedule,
   type ScheduleValue,
 } from "@/components/ui/schedule-fields";
+import { DayMemos } from "@/components/memos/day-memos";
+import { CourseSelect } from "@/components/courses/course-select";
+import { DayClasses } from "@/components/courses/day-classes";
+import { openTemplateDialog } from "@/lib/template-dialog-store";
 import type { Origin } from "./activity-item";
 import { DayBoard } from "./day-board";
 import { DayListView, type ListFilter } from "./day-list-view";
+import { OverdueBanner } from "./overdue";
 
 type Props = {
   user: User;
@@ -89,6 +95,8 @@ export function DayPanel({ user, settings, day, onChangeDay }: Props) {
       // Esc durante um arraste pelo teclado cancela o arraste, não fecha o painel.
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (document.body.classList.contains("is-dragging")) return;
+      // Esc dentro de um diálogo aberto por cima (ex.: lembrete) fecha só o diálogo.
+      if ((event.target as Element | null)?.closest?.(".base-dialog-popup")) return;
       onChangeDay(null);
     };
     document.addEventListener("keydown", onKey);
@@ -277,6 +285,9 @@ function DayContent({ user, settings, day, onChangeDay }: Props & { day: DateKey
 
       <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-5 pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-7 sm:pt-6">
         <div className={isBoard ? "" : "mx-auto max-w-2xl"}>
+          {isToday && <OverdueBanner uid={user.uid} today={day} />}
+          <DayClasses uid={user.uid} day={day} />
+          <DayMemos uid={user.uid} day={day} />
           <div
             className={
               isBoard
@@ -524,6 +535,7 @@ function AddActivityForm({
   });
   const [scheduleError, setScheduleError] = useState<string | null>(null);
   const [color, setColor] = useState<TaskColor | null>(null);
+  const [courseId, setCourseId] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
   const [remind, setRemind] = useState("");
   const [recurrence, setRecurrence] = useState<RecurrenceConfig>(() =>
@@ -532,6 +544,7 @@ function AddActivityForm({
   const [adding, setAdding] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const hasExtraOptions = Boolean(
+    courseId ||
     schedule.endDate ||
       schedule.startTime ||
       schedule.endTime ||
@@ -564,12 +577,14 @@ function AddActivityForm({
           title: value,
           ...schedulePayload,
           color,
+          courseId,
           notes: notes.trim(),
           remindAt: remind ? new Date(remind).getTime() : null,
         },
         recurrence,
         lastOrder + 1,
       );
+      setCourseId(null);
       setTitle("");
       setTitleError(null);
       setScheduleError(null);
@@ -654,6 +669,15 @@ function AddActivityForm({
         <div className="accordion-inner">
           {showOptions && (
             <div className="space-y-3 rounded-xl border border-soil/20 bg-surface/70 p-3.5">
+              <button
+                type="button"
+                onClick={() => openTemplateDialog({ date: day, courseId })}
+                className="pressable flex w-full cursor-pointer items-center gap-2 rounded-lg border border-dashed border-sceptre/35 bg-cerulean/25 px-3 py-2 text-left text-[12.5px] font-medium text-sceptre transition-colors duration-150 hover-fine:bg-cerulean/45"
+              >
+                <LayoutTemplate className="size-4 shrink-0" aria-hidden="true" />
+                Usar um modelo (prova, trabalho, rotina de estudos…)
+              </button>
+
               <ScheduleFields
                 idPrefix="new-activity"
                 value={schedule}
@@ -663,6 +687,16 @@ function AddActivityForm({
                 }}
                 error={scheduleError}
                 showStartDate={false}
+              />
+
+              <CourseSelect
+                uid={user.uid}
+                id="new-activity-course"
+                value={courseId}
+                onChange={(id, course) => {
+                  setCourseId(id);
+                  if (course?.color && !color) setColor(course.color);
+                }}
               />
 
               <ColorPicker value={color} onChange={setColor} label="Cor do evento" />

@@ -4,7 +4,8 @@ import { deleteToken, getMessaging, getToken, isSupported, onMessage } from "fir
 import { addFcmToken, removeFcmToken } from "./settings";
 import { firebaseApp } from "./firebase";
 import type { Activity } from "./activities";
-import { nextMemoTrigger, type Memo } from "./memos";
+import { toKey } from "./dates";
+import { memoOccurrence, nextMemoTrigger, type Memo } from "./memos";
 
 const VAPID_KEY = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY;
 
@@ -103,7 +104,7 @@ export function scheduleLocalMemoReminders(memos: Memo[]): () => void {
           tag: `memo-${m.id}`,
           icon: "/icon-192.png",
           badge: "/icon-192.png",
-          data: { url: "/" },
+          data: { url: m.date ? dayUrl(memoOccurrence(m, toKey(new Date(at))) ?? m.date) : "/" },
         };
         if (reg) await reg.showNotification("Lembrete", options);
         else new Notification("Lembrete", options);

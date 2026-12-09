@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { Dialog } from "@base-ui/react/dialog";
-import { Bell, CalendarPlus, Star, X } from "lucide-react";
+import { Bell, CalendarPlus, LayoutTemplate, Star, X } from "lucide-react";
 import { toast } from "sonner";
 import type { User } from "firebase/auth";
 import {
@@ -13,7 +13,9 @@ import {
 import type { TaskColor } from "@/lib/colors";
 import { combineDateAndTimeLocal, type DateKey } from "@/lib/dates";
 import { defaultRecurrenceConfig, type RecurrenceConfig } from "@/lib/recurrence";
+import { openTemplateDialog } from "@/lib/template-dialog-store";
 import { dispatchSelectDay } from "@/lib/use-selected-day";
+import { CourseSelect } from "@/components/courses/course-select";
 import { Button } from "@/components/ui/button";
 import { ColorPicker } from "@/components/ui/color-picker";
 import { NotesEditor } from "@/components/ui/notes-editor";
@@ -48,6 +50,7 @@ export function QuickAddModal({ open, user, initialDay, onClose }: Props) {
   const [notes, setNotes] = useState("");
   const [remind, setRemind] = useState("");
   const [isFeatured, setIsFeatured] = useState(false);
+  const [courseId, setCourseId] = useState<string | null>(null);
   const [recurrence, setRecurrence] = useState<RecurrenceConfig>(() =>
     defaultRecurrenceConfig(initialDay),
   );
@@ -61,8 +64,14 @@ export function QuickAddModal({ open, user, initialDay, onClose }: Props) {
       setScheduleError(null);
       setTitleError(null);
       setColor(null);
+      setCourseId(null);
       setRecurrence(defaultRecurrenceConfig(initialDay));
     }
+  }
+
+  function openTemplates() {
+    onClose();
+    openTemplateDialog({ date: schedule.date || initialDay, courseId });
   }
 
   function onScheduleChange(next: ScheduleValue) {
@@ -99,6 +108,7 @@ export function QuickAddModal({ open, user, initialDay, onClose }: Props) {
           color,
           notes: notes.trim(),
           isFeatured,
+          courseId,
           remindAt: remind ? new Date(remind).getTime() : null,
         },
         recurrence,
@@ -123,6 +133,7 @@ export function QuickAddModal({ open, user, initialDay, onClose }: Props) {
       setRemind("");
       setStatus("a_fazer");
       setIsFeatured(false);
+      setCourseId(null);
       setSchedule(emptySchedule(payload.date));
       setRecurrence(defaultRecurrenceConfig(payload.date));
       onClose();
@@ -227,6 +238,17 @@ export function QuickAddModal({ open, user, initialDay, onClose }: Props) {
                 </button>
               </div>
 
+              <CourseSelect
+                uid={user.uid}
+                id="quick-course"
+                value={courseId}
+                onNavigate={onClose}
+                onChange={(id, course) => {
+                  setCourseId(id);
+                  if (course?.color && !color) setColor(course.color);
+                }}
+              />
+
               <ColorPicker value={color} onChange={setColor} label="Cor do evento" />
 
               <RecurrencePicker
@@ -287,6 +309,10 @@ export function QuickAddModal({ open, user, initialDay, onClose }: Props) {
               </div>
 
               <div className="flex shrink-0 items-center justify-end gap-2 border-t border-soil/15 bg-surface-elevated px-5 py-4 sm:px-6">
+                <Button variant="ghost" size="sm" className="mr-auto" onClick={openTemplates}>
+                  <LayoutTemplate className="size-4" aria-hidden="true" />
+                  Usar modelo
+                </Button>
                 <Button variant="secondary" onClick={onClose}>
                   Cancelar
                 </Button>

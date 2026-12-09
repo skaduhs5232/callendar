@@ -18,6 +18,7 @@ import {
   yearRange,
   type DateKey,
 } from "@/lib/dates";
+import { memosByDate, useMemos, type Memo } from "@/lib/memos";
 import { useSettings } from "@/lib/settings";
 import { useSelectedDay } from "@/lib/use-selected-day";
 import { DayPanel } from "@/components/day/day-panel";
@@ -43,6 +44,11 @@ export function YearScreen() {
   const byDate = useMemo(
     () => groupByDate(activities, { start: range.start, end: range.end }),
     [activities, range.start, range.end],
+  );
+  const { memos } = useMemos(year ? user?.uid : undefined);
+  const memoDates = useMemo(
+    () => memosByDate(memos, range.start, range.end),
+    [memos, range.start, range.end],
   );
   const scrolledYearRef = useRef<number | null>(null);
   const today = todayKey();
@@ -124,6 +130,7 @@ export function YearScreen() {
             year={year}
             monthIndex={m}
             byDate={byDate}
+            memoDates={memoDates}
             today={today}
             selected={day}
             onSelect={setDay}
@@ -140,12 +147,21 @@ type MonthBlockProps = {
   year: number;
   monthIndex: number;
   byDate: Map<DateKey, Activity[]>;
+  memoDates: Map<DateKey, Memo[]>;
   today: DateKey;
   selected: DateKey | null;
   onSelect: (day: DateKey) => void;
 };
 
-function MonthBlock({ year, monthIndex, byDate, today, selected, onSelect }: MonthBlockProps) {
+function MonthBlock({
+  year,
+  monthIndex,
+  byDate,
+  memoDates,
+  today,
+  selected,
+  onSelect,
+}: MonthBlockProps) {
   const first = new Date(year, monthIndex, 1);
   const days = monthGrid(year, monthIndex);
   const name = monthName(monthIndex);
@@ -210,8 +226,13 @@ function MonthBlock({ year, monthIndex, byDate, today, selected, onSelect }: Mon
           const dotColor = taskColorHex(firstColor) ?? "var(--color-accent)";
           const isToday = key === today;
           const isSelected = key === selected;
+          const dayMemos = memoDates.get(key) ?? [];
+          const memoColor = taskColorHex(dayMemos[0]?.color) ?? "var(--color-accent)";
           const label = [
             `${d.getDate()} de ${name}`,
+            dayMemos.length
+              ? `${dayMemos.length === 1 ? "lembrete" : "lembretes"}: ${dayMemos.map((m) => m.text).join(", ")}`
+              : null,
             hasFeatured
               ? `${dayFeatured.length === 1 ? "destaque" : "destaques"}: ${dayFeatured.map((f) => f.title).join(", ")}`
               : null,
@@ -225,7 +246,11 @@ function MonthBlock({ year, monthIndex, byDate, today, selected, onSelect }: Mon
               type="button"
               onClick={() => onSelect(key)}
               aria-label={label}
-              title={hasFeatured ? dayFeatured.map((f) => f.title).join(" · ") : undefined}
+              title={
+                hasFeatured || dayMemos.length
+                  ? [...dayMemos.map((m) => m.text), ...dayFeatured.map((f) => f.title)].join(" · ")
+                  : undefined
+              }
               className={`pressable relative mx-auto flex size-[min(2.25rem,11vw)] cursor-pointer items-center justify-center rounded-full tabular-nums text-sm sm:size-8 sm:text-[13px] transition-colors duration-150 ${
                 hasFeatured
                   ? "bg-sceptre font-medium text-on-sceptre shadow-2xs"
@@ -242,6 +267,13 @@ function MonthBlock({ year, monthIndex, byDate, today, selected, onSelect }: Mon
                   aria-hidden="true"
                 />
               ) : null}
+              {dayMemos.length > 0 && (
+                <span
+                  className="absolute -top-0.5 -right-0.5 size-2 rounded-full ring-2 ring-surface"
+                  style={{ backgroundColor: memoColor }}
+                  aria-hidden="true"
+                />
+              )}
             </button>
           );
         })}

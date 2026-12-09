@@ -18,6 +18,7 @@ import type { Activity } from "@/lib/activities";
 import { formatDateRange, formatReminder, formatTimeRange } from "@/lib/dates";
 import { RichNotes } from "@/components/ui/rich-notes";
 import { StatusSelect } from "@/components/ui/status-select";
+import { CourseTag } from "@/components/courses/course-tag";
 import {
   ActivityEditor,
   useActivityActions,
@@ -174,6 +175,7 @@ function CardBody({
         {readOnly ? null : (
           <StatusSelect value={activity.status} onChange={setStatus} size="sm" />
         )}
+        <CourseTag uid={uid} courseId={activity.courseId} />
         {hasSpan ? (
           <span
             title={`Período: ${formatDateRange(activity.date, activity.endDate!)}`}

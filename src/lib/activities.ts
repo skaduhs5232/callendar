@@ -58,6 +58,8 @@ export type Activity = {
   recurrenceGroupId?: string | null;
   recurrenceRule?: string | null;
   recurrenceLabel?: string | null;
+  /** Cadeira da faculdade à qual a atividade pertence. */
+  courseId?: string | null;
   petRewarded?: boolean;
   createdAt: number;
   updatedAt: number;
@@ -79,8 +81,13 @@ export type ActivityInput = Pick<Activity, "title" | "date"> &
       | "recurrenceGroupId"
       | "recurrenceRule"
       | "recurrenceLabel"
+      | "courseId"
     >
   >;
+
+function normalizeCourseId(value: unknown): string | null {
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
 
 function normalizeEndDate(date: DateKey, endDate?: unknown): DateKey | null {
   return isValidDateKey(endDate) && endDate > date ? endDate : null;
@@ -102,6 +109,10 @@ function reminderDoc(id: string) {
   return doc(db(), "reminders", id);
 }
 
+export function activityFromDoc(id: string, data: DocumentData): Activity {
+  return fromDoc(id, data);
+}
+
 function fromDoc(id: string, data: DocumentData): Activity {
   const date: DateKey = data.date;
   return {
@@ -121,6 +132,7 @@ function fromDoc(id: string, data: DocumentData): Activity {
     recurrenceGroupId: typeof data.recurrenceGroupId === "string" ? data.recurrenceGroupId : null,
     recurrenceRule: typeof data.recurrenceRule === "string" ? data.recurrenceRule : null,
     recurrenceLabel: typeof data.recurrenceLabel === "string" ? data.recurrenceLabel : null,
+    courseId: normalizeCourseId(data.courseId),
     petRewarded: Boolean(data.petRewarded),
     createdAt: data.createdAt ?? 0,
     updatedAt: data.updatedAt ?? 0,
@@ -267,6 +279,57 @@ export function useActivitiesInRange(
   };
 }
 
+/** Até quantos dias para trás uma atividade não concluída conta como atrasada. */
+export const OVERDUE_LOOKBACK_DAYS = 60;
+
+/** Fim efetivo da atividade (o próprio dia, se não for de vários dias). */
+export function activityEnd(activity: Pick<Activity, "date" | "endDate">): DateKey {
+  return activity.endDate && activity.endDate > activity.date ? activity.endDate : activity.date;
+}
+
+/**
+ * Atividades não concluídas cujo último dia já passou (até OVERDUE_LOOKBACK_DAYS).
+ * Usa a mesma consulta por intervalo de datas (sem índice composto) e filtra o status aqui.
+ */
+export function useOverdueActivities(uid: string | undefined, today: DateKey) {
+  const start = toKey(addDays(fromKey(today), -OVERDUE_LOOKBACK_DAYS));
+  const end = toKey(addDays(fromKey(today), -1));
+  const { activities, loading, error } = useActivitiesInRange(uid, start, end);
+  const overdue = activities.filter((a) => a.status !== "feito" && activityEnd(a) < today);
+  return { overdue, loading, error };
+}
+
+/**
+ * Move atividades para outro dia mantendo a duração (vários dias) e a hora do
+ * lembrete; lembretes que cairiam no passado são descartados. Vão para o fim da lista do dia.
+ */
+export async function rescheduleActivities(uid: string, list: Activity[], target: DateKey) {
+  const now = Date.now();
+  await Promise.all(
+    list.map((activity, index) => {
+      const shift = diffDays(activity.date, target);
+      const endDate =
+        activity.endDate && activity.endDate > activity.date
+          ? toKey(addDays(fromKey(activity.endDate), shift))
+          : null;
+      const movedReminder = activity.remindAt
+        ? addDays(new Date(activity.remindAt), shift).getTime()
+        : null;
+      return updateActivity(uid, activity, {
+        date: target,
+        endDate,
+        remindAt: movedReminder && movedReminder > now ? movedReminder : null,
+        order: now + index,
+      });
+    }),
+  );
+}
+
+/** Desfaz um rescheduleActivities: regrava cada atividade como estava. */
+export async function restoreActivities(uid: string, list: Activity[]) {
+  await Promise.all(list.map((activity) => restoreActivity(uid, activity)));
+}
+
 async function syncReminder(
   uid: string,
   activity: Pick<Activity, "id" | "title" | "date" | "remindAt" | "status">,
@@ -306,6 +369,7 @@ export async function createActivity(uid: string, input: ActivityInput, order: n
     recurrenceGroupId: input.recurrenceGroupId ?? null,
     recurrenceRule: input.recurrenceRule ?? null,
     recurrenceLabel: input.recurrenceLabel ?? null,
+    courseId: normalizeCourseId(input.courseId),
     createdAt: now,
     updatedAt: now,
   };
@@ -374,6 +438,7 @@ export async function createRecurringActivities(
       recurrenceGroupId: groupId,
       recurrenceRule: ruleString,
       recurrenceLabel: label,
+      courseId: normalizeCourseId(input.courseId),
       createdAt: now + idx,
       updatedAt: now + idx,
     };
@@ -396,6 +461,53 @@ export async function createRecurringActivities(
   }
 
   return dates.length;
+}
+
+/** Cria várias atividades de uma vez (modelos). Retorna os ids, para poder desfazer. */
+export async function createActivitiesBatch(uid: string, inputs: ActivityInput[]): Promise<string[]> {
+  if (inputs.length === 0) return [];
+  const now = Date.now();
+  const batch = writeBatch(db());
+  const created: Pick<Activity, "id" | "title" | "date" | "remindAt" | "status">[] = [];
+  inputs.forEach((input, idx) => {
+    const ref = doc(activitiesCol(uid));
+    const remindAt =
+      typeof input.remindAt === "number" && Number.isFinite(input.remindAt) ? input.remindAt : null;
+    const payload = {
+      title: input.title.trim(),
+      notes: input.notes?.trim() ?? "",
+      date: input.date,
+      endDate: normalizeEndDate(input.date, input.endDate),
+      startTime: normalizeTime(input.startTime),
+      endTime: normalizeTime(input.endTime),
+      status: input.status ?? "a_fazer",
+      isFeatured: Boolean(input.isFeatured),
+      order: now + idx,
+      color: input.color ? (taskColorHex(input.color) ?? input.color) : null,
+      googleEventId: null,
+      remindAt,
+      recurrenceGroupId: null,
+      recurrenceRule: null,
+      recurrenceLabel: null,
+      courseId: normalizeCourseId(input.courseId),
+      createdAt: now + idx,
+      updatedAt: now + idx,
+    };
+    batch.set(ref, payload);
+    created.push({ id: ref.id, title: payload.title, date: payload.date, remindAt, status: payload.status });
+  });
+  await batch.commit();
+  await Promise.all(created.filter((c) => c.remindAt).map((c) => syncReminder(uid, c)));
+  return created.map((c) => c.id);
+}
+
+/** Apaga atividades pelo id (desfazer de um modelo aplicado). */
+export async function deleteActivitiesByIds(uid: string, ids: string[]) {
+  if (ids.length === 0) return;
+  const batch = writeBatch(db());
+  for (const id of ids) batch.delete(activityDoc(uid, id));
+  await batch.commit();
+  await Promise.all(ids.map((id) => deleteDoc(reminderDoc(id)).catch(() => undefined)));
 }
 
 export async function deleteRecurringSeries(
@@ -444,6 +556,7 @@ export async function updateActivity(
     recurrenceGroupId: raw.recurrenceGroupId ?? null,
     recurrenceRule: raw.recurrenceRule ?? null,
     recurrenceLabel: raw.recurrenceLabel ?? null,
+    courseId: normalizeCourseId(raw.courseId),
     petRewarded: Boolean(activity.petRewarded || shouldReward),
     createdAt: raw.createdAt ?? Date.now(),
     updatedAt: raw.updatedAt,
@@ -483,6 +596,7 @@ export async function restoreActivity(uid: string, activity: Activity) {
     recurrenceGroupId: raw.recurrenceGroupId ?? null,
     recurrenceRule: raw.recurrenceRule ?? null,
     recurrenceLabel: raw.recurrenceLabel ?? null,
+    courseId: normalizeCourseId(raw.courseId),
   };
   await setDoc(activityDoc(uid, id), fields);
   if (activity.remindAt) await syncReminder(uid, activity);

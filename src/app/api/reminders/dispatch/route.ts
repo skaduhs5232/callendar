@@ -10,6 +10,16 @@ function dayUrl(date: string) {
 
 /** Próximo disparo de um lembrete recorrente, sempre no futuro. */
 function nextRepeat(from: number, repeat: unknown, now: number): number | null {
+  if (repeat === "yearly") {
+    const origin = new Date(from);
+    let years = 1;
+    let next: Date;
+    do {
+      next = new Date(origin);
+      next.setUTCFullYear(origin.getUTCFullYear() + years++);
+    } while (next.getTime() <= now);
+    return next.getTime();
+  }
   if (repeat !== "daily" && repeat !== "weekly") return null;
   const step = (repeat === "daily" ? 1 : 7) * DAY_MS;
   // Passo em ms (UTC): em mudanças de horário de verão pode variar 1h; aceitável aqui.
@@ -23,8 +33,10 @@ type ReminderDoc = {
   remindAt: number;
   kind?: "memo";
   memoId?: string;
-  date?: string;
+  date?: string | null;
   repeat?: string;
+  /** Lembretes diários/semanais com dia param depois deste instante. */
+  until?: number | null;
 };
 
 export async function GET(request: Request) {
@@ -49,12 +61,12 @@ export async function GET(request: Request) {
       delivered += await sendToUser(data.uid, {
         title: isMemo ? "Lembrete" : "Lembrete do dia",
         body: data.title,
-        url: isMemo || !data.date ? "/" : dayUrl(data.date),
+        url: !data.date || (isMemo && data.repeat === "yearly") ? "/" : dayUrl(data.date),
         tag: isMemo ? `memo-${data.memoId ?? doc.id}` : `reminder-${doc.id}`,
       }).catch(() => 0);
 
       const next = isMemo ? nextRepeat(data.remindAt, data.repeat, now) : null;
-      if (next) await doc.ref.update({ remindAt: next });
+      if (next && (!data.until || next <= data.until)) await doc.ref.update({ remindAt: next });
       else await doc.ref.delete();
     }
 

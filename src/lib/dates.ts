@@ -38,6 +38,10 @@ export function todayKey(): DateKey {
   return toKey(new Date());
 }
 
+export function isFuture(ms: number): boolean {
+  return ms > Date.now();
+}
+
 export function nextDayKey(key: DateKey): DateKey {
   return toKey(addDays(fromKey(key), 1));
 }
@@ -145,6 +149,32 @@ export function formatShortHighlightDay(start: DateKey, end?: DateKey | null): s
   }
   const endMonth = Number(end.slice(5, 7));
   return `${startDay}–${endDay}/${endMonth}`;
+}
+
+/** "Hoje", "Amanhã", "Ontem", "Em 3 dias" (até uma semana) ou "15 dez". */
+export function formatRelativeDay(key: DateKey, today: DateKey = todayKey()): string {
+  const days = diffDays(today, key);
+  if (days === 0) return "Hoje";
+  if (days === 1) return "Amanhã";
+  if (days === -1) return "Ontem";
+  if (days > 1 && days <= 6) return `Em ${days} dias`;
+  const d = fromKey(key);
+  const label = `${d.getDate()} ${shortMonth(d)}`;
+  return d.getFullYear() === fromKey(today).getFullYear() ? label : `${label} ${d.getFullYear()}`;
+}
+
+/** "Sex, 12 dez". */
+export function formatWeekdayShort(key: DateKey): string {
+  const d = fromKey(key);
+  return `${WEEKDAY_SHORT[d.getDay()]}, ${d.getDate()} ${shortMonth(d)}`;
+}
+
+/** "há 3 dias" / "ontem" para datas passadas. */
+export function formatDaysAgo(key: DateKey, today: DateKey = todayKey()): string {
+  const days = diffDays(key, today);
+  if (days <= 0) return "hoje";
+  if (days === 1) return "ontem";
+  return `há ${days} dias`;
 }
 
 export function combineDateAndTimeLocal(date: DateKey, time: string): string {

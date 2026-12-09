@@ -25,7 +25,9 @@ import { useSettings, type UserSettings } from "@/lib/settings";
 import { useCalendarActions } from "@/lib/use-calendar-actions";
 import { useSelectedDay } from "@/lib/use-selected-day";
 import { taskColorHex } from "@/lib/colors";
+import { memosByDate, useMemos, type Memo } from "@/lib/memos";
 import { Button } from "@/components/ui/button";
+import { MemoIcon } from "@/components/memos/memo-icon";
 import { DayPanel } from "@/components/day/day-panel";
 import { Highlights } from "./highlights";
 import { InvalidPeriod } from "./invalid-period";
@@ -49,6 +51,11 @@ function MonthView({ user, year, monthIndex }: { user: User; year: number; month
   const byDate = useMemo(
     () => groupByDate(activities, { start: range.start, end: range.end }),
     [activities, range.start, range.end],
+  );
+  const { memos } = useMemos(user.uid);
+  const memoDates = useMemo(
+    () => memosByDate(memos, range.start, range.end),
+    [memos, range.start, range.end],
   );
   const first = new Date(year, monthIndex, 1);
   const days = monthGrid(year, monthIndex);
@@ -138,6 +145,7 @@ function MonthView({ user, year, monthIndex }: { user: User; year: number; month
                 dateKey={key}
                 inMonth={inMonth}
                 items={inMonth ? byDate.get(key) : undefined}
+                memos={inMonth ? memoDates.get(key) : undefined}
                 isToday={key === today}
                 isSelected={key === day}
                 lastColumn={i % 7 === 6}
@@ -180,6 +188,7 @@ type CellProps = {
   dateKey: DateKey;
   inMonth: boolean;
   items: Activity[] | undefined;
+  memos: Memo[] | undefined;
   isToday: boolean;
   isSelected: boolean;
   lastColumn: boolean;
@@ -193,6 +202,7 @@ function DayCell({
   dateKey,
   inMonth,
   items,
+  memos,
   isToday,
   isSelected,
   lastColumn,
@@ -210,16 +220,28 @@ function DayCell({
   }
 
   const featuredItems = items?.filter((a) => a.isFeatured) ?? [];
-  const preview = (items ?? []).slice(0, 3);
-  const total = items?.length ?? 0;
+  const dayMemos = memos ?? [];
+  // Lembretes vêm primeiro: são poucos e costumam ser o que não pode passar.
+  const entries: CellEntry[] = [
+    ...dayMemos.map((memo) => ({ kind: "memo" as const, memo })),
+    ...(items ?? []).map((activity) => ({ kind: "activity" as const, activity })),
+  ];
+  const preview = entries.slice(0, 3);
+  const total = entries.length;
+  const activityCount = items?.length ?? 0;
   const extraCount = total - Math.min(2, preview.length);
   const extraCountXl = total - preview.length;
   const label = [
     `${date.getDate()} de ${monthName}`,
+    dayMemos.length > 0
+      ? `${dayMemos.length === 1 ? "lembrete" : "lembretes"}: ${dayMemos.map((m) => m.text).join(", ")}`
+      : null,
     featuredItems.length > 0
       ? `${featuredItems.length === 1 ? "destaque" : "destaques"}: ${featuredItems.map((f) => f.title).join(", ")}`
       : null,
-    total ? `${total} ${total === 1 ? "atividade" : "atividades"}` : "sem atividades",
+    activityCount
+      ? `${activityCount} ${activityCount === 1 ? "atividade" : "atividades"}`
+      : "sem atividades",
   ]
     .filter(Boolean)
     .join(", ");
@@ -256,7 +278,25 @@ function DayCell({
 
       {preview.length > 0 && (
         <span className="hidden w-full min-w-0 flex-col gap-0.5 md:flex">
-          {preview.map((item, index) => {
+          {preview.map((entry, index) => {
+            if (entry.kind === "memo") {
+              const memo = entry.memo;
+              const memoColor = taskColorHex(memo.color) ?? "var(--color-accent)";
+              return (
+                <span
+                  key={`memo-${memo.id}`}
+                  title={`Lembrete: ${memo.text}`}
+                  className={`min-w-0 items-center gap-1 rounded-[5px] px-1 py-px ${index >= 2 ? "hidden xl:flex" : "flex"}`}
+                  style={{ backgroundColor: `color-mix(in srgb, ${memoColor} 14%, transparent)` }}
+                >
+                  <MemoIcon preset={memo.preset} className="size-3 shrink-0" style={{ color: memoColor }} />
+                  <span className="truncate text-[11.5px] leading-tight font-medium text-ink">
+                    {memo.text}
+                  </span>
+                </span>
+              );
+            }
+            const item = entry.activity;
             const itemColor =
               taskColorHex(item.color) ??
               (item.isFeatured ? "var(--color-sceptre)" : "var(--color-accent)");
@@ -346,9 +386,7 @@ function DayCell({
         </span>
       )}
 
-      {total > 0 && (
-        <MobileCount items={items ?? []} />
-      )}
+      {total > 0 && <MobileCount items={items ?? []} memos={dayMemos} />}
     </button>
   );
 }
@@ -356,8 +394,24 @@ function DayCell({
 /**
  * No celular a célula é pequena demais para títulos: mostra a quantidade de
  * atividades, na cor do destaque (ou da primeira atividade). Tudo feito → esmaecido.
+ * Lembretes do dia aparecem como um ícone ao lado.
  */
-function MobileCount({ items }: { items: Activity[] }) {
+function MobileCount({ items, memos }: { items: Activity[]; memos: Memo[] }) {
+  const firstMemo = memos[0];
+  const memoMark = firstMemo ? (
+    <MemoIcon
+      preset={firstMemo.preset}
+      className="size-3 shrink-0"
+      style={{ color: taskColorHex(firstMemo.color) ?? "var(--color-accent)" }}
+    />
+  ) : null;
+  if (items.length === 0) {
+    return (
+      <span className="mt-auto flex justify-center pb-0.5 md:hidden" aria-hidden="true">
+        {memoMark}
+      </span>
+    );
+  }
   const lead = items.find((a) => a.isFeatured) ?? items[0];
   const color =
     taskColorHex(lead?.color) ??
@@ -365,7 +419,8 @@ function MobileCount({ items }: { items: Activity[] }) {
   const allDone = items.every((a) => a.status === "feito");
 
   return (
-    <span className="mt-auto flex justify-center pb-0.5 md:hidden" aria-hidden="true">
+    <span className="mt-auto flex items-center justify-center gap-0.5 pb-0.5 md:hidden" aria-hidden="true">
+      {memoMark}
       <span
         className={`inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] leading-none font-semibold tabular-nums ${
           allDone ? "text-soil/70" : "text-ink"
@@ -382,6 +437,8 @@ function MobileCount({ items }: { items: Activity[] }) {
     </span>
   );
 }
+
+type CellEntry = { kind: "memo"; memo: Memo } | { kind: "activity"; activity: Activity };
 
 function PullMonthButton({
   user,

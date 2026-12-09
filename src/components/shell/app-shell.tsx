@@ -6,12 +6,16 @@ import { startTransition, Suspense, useEffect, useState, type ReactNode } from "
 import { CalendarDays, PawPrint, Plus, Settings } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth-context";
-import { useActivitiesInRange } from "@/lib/activities";
+import { useActivitiesInRange, useOverdueActivities } from "@/lib/activities";
+import { useToday } from "@/lib/use-today";
 import { nextDayKey, parseMonth, parseYear, todayKey, type DateKey } from "@/lib/dates";
 import { usePetIndicator } from "@/lib/pet-store";
 import { listenForeground, scheduleLocalReminders } from "@/lib/push";
+import { closeTemplateDialog, useTemplateDialog } from "@/lib/template-dialog-store";
 import { QuickAddModal } from "@/components/day/quick-add-modal";
+import { CourseCleanup } from "@/components/courses/course-cleanup";
 import { MemoBar } from "@/components/memos/memo-bar";
+import { TemplateDialog } from "@/components/templates/template-dialog";
 import { AccountMenu } from "./account-menu";
 import { ThemeSelector } from "./theme-selector";
 
@@ -91,7 +95,12 @@ function HeaderActions() {
   const { urgent, isAway, name: pandaName } = usePetIndicator(user?.uid);
 
   useEffect(() => {
-    if (pathname.startsWith("/month") || pathname.startsWith("/year")) {
+    if (
+      pathname.startsWith("/month") ||
+      pathname.startsWith("/year") ||
+      pathname.startsWith("/hoje") ||
+      pathname.startsWith("/cadeiras")
+    ) {
       startTransition(() => setLastCalendarPath(pathname));
     }
   }, [pathname]);
@@ -169,12 +178,14 @@ function HeaderActions() {
       {user && (
         <>
           <ReminderRuntime uid={user.uid} />
+          <CourseCleanup uid={user.uid} />
           <QuickAddModal
             open={quickAddOpen}
             user={user}
             initialDay={initialDay}
             onClose={() => setQuickAddOpen(false)}
           />
+          <GlobalTemplateDialog uid={user.uid} />
         </>
       )}
     </>
@@ -202,10 +213,12 @@ function ViewSwitcher() {
 
   const isYear = pathname.startsWith("/year");
   const isMonth = pathname.startsWith("/month");
+  const isToday = pathname.startsWith("/hoje");
 
   const items = [
-    { href: `/month/${year}/${month}`, label: "Mês", active: isMonth },
-    { href: `/year/${year}`, label: "Ano", active: isYear },
+    { href: "/hoje", label: "Hoje", active: isToday, badge: <OverdueBadge /> },
+    { href: `/month/${year}/${month}`, label: "Mês", active: isMonth, badge: null },
+    { href: `/year/${year}`, label: "Ano", active: isYear, badge: null },
   ];
 
   return (
@@ -218,16 +231,55 @@ function ViewSwitcher() {
           key={item.label}
           href={item.href}
           aria-current={item.active ? "page" : undefined}
-          className={`pressable relative z-10 rounded-md px-2.5 py-1.5 text-[13px] font-medium transition-colors duration-150 min-[400px]:px-3 ${
+          className={`pressable relative z-10 rounded-md px-2 py-1.5 text-[13px] font-medium transition-colors duration-150 min-[400px]:px-3 ${
             item.active
               ? "bg-sceptre text-on-sceptre shadow-2xs"
               : "text-ink/80 hover-fine:text-ink"
           }`}
         >
           {item.label}
+          {item.badge}
         </Link>
       ))}
     </nav>
+  );
+}
+
+/** Pontinho com a quantidade de atividades atrasadas no botão "Hoje". */
+function OverdueBadge() {
+  const { user } = useAuth();
+  if (!user) return null;
+  return <OverdueBadgeInner uid={user.uid} />;
+}
+
+function OverdueBadgeInner({ uid }: { uid: string }) {
+  const today = useToday();
+  const { overdue } = useOverdueActivities(uid, today);
+  if (overdue.length === 0) return null;
+  const label = `${overdue.length} ${overdue.length === 1 ? "atividade atrasada" : "atividades atrasadas"}`;
+  return (
+    <span
+      title={label}
+      className="absolute -top-1.5 -right-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] leading-none font-semibold tabular-nums text-paper ring-2 ring-paper"
+    >
+      <span className="sr-only">, {label}</span>
+      <span aria-hidden="true">{overdue.length > 9 ? "9+" : overdue.length}</span>
+    </span>
+  );
+}
+
+function GlobalTemplateDialog({ uid }: { uid: string }) {
+  const state = useTemplateDialog();
+  return (
+    <TemplateDialog
+      open={state.open}
+      uid={uid}
+      templateId={state.templateId}
+      initialDate={state.date}
+      initialCourseId={state.courseId}
+      seq={state.seq}
+      onClose={closeTemplateDialog}
+    />
   );
 }
 

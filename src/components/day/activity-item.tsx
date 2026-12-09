@@ -11,9 +11,13 @@ import {
   Pencil,
   Repeat,
   Star,
+  StickyNote,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { convertActivityToMemo } from "@/lib/convert";
+import { CourseSelect } from "@/components/courses/course-select";
+import { CourseTag } from "@/components/courses/course-tag";
 import {
   activityErrorMessage,
   deleteActivity,
@@ -180,6 +184,8 @@ export function ActivityItem({
           <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-soil">
             <StatusSelect value={activity.status} onChange={setStatus} size="sm" />
 
+            <CourseTag uid={uid} courseId={activity.courseId} />
+
             {hasSpan ? (
               <span
                 title={`Período: ${formatDateRange(activity.date, activity.endDate!)}`}
@@ -339,7 +345,26 @@ export function ActivityEditor({
     activity.remindAt ? formatDateTimeLocal(activity.remindAt) : "",
   );
   const [color, setColor] = useState<TaskColor | null>(activity.color ?? null);
+  const [courseId, setCourseId] = useState<string | null>(activity.courseId ?? null);
   const [saving, setSaving] = useState(false);
+  const [converting, setConverting] = useState(false);
+
+  async function toMemo() {
+    setConverting(true);
+    try {
+      const { undo } = await convertActivityToMemo(uid, activity);
+      toast.success("Virou lembrete.", {
+        action: {
+          label: "Desfazer",
+          onClick: () =>
+            undo().catch((err) => toast.error(activityErrorMessage(err, "Não foi possível desfazer."))),
+        },
+      });
+    } catch (err) {
+      toast.error(activityErrorMessage(err, "Não foi possível converter."));
+      setConverting(false);
+    }
+  }
 
   async function onColorChange(nextColor: TaskColor | null) {
     setColor(nextColor);
@@ -369,6 +394,7 @@ export function ActivityEditor({
         ...scheduleToPayload(schedule),
         notes: notes.trim(),
         color,
+        courseId,
         remindAt: remind ? new Date(remind).getTime() : null,
       });
       toast.success("Alterações salvas.");
@@ -409,6 +435,16 @@ export function ActivityEditor({
         }}
         error={scheduleError}
         showStartDate
+      />
+
+      <CourseSelect
+        uid={uid}
+        id={`${id}-course`}
+        value={courseId}
+        onChange={(next, course) => {
+          setCourseId(next);
+          if (course?.color && !color) setColor(course.color);
+        }}
       />
 
       <ColorPicker value={color} onChange={onColorChange} label="Cor do evento" />
@@ -501,6 +537,20 @@ export function ActivityEditor({
           </Button>
         )}
         <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={toMemo}
+            disabled={converting}
+            title={
+              activity.notes
+                ? "Transformar em lembrete (as notas não vão junto; dá para desfazer)"
+                : "Transformar em lembrete"
+            }
+          >
+            <StickyNote className="size-3.5" aria-hidden="true" />
+            Virar lembrete
+          </Button>
           {onRemoveSeries && (
             <Button variant="danger" size="sm" onClick={onRemoveSeries}>
               <Repeat className="size-3.5" aria-hidden="true" />

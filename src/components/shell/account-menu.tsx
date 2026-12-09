@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Popover } from "@base-ui/react/popover";
-import { Check, ChevronRight, LogOut, Settings } from "lucide-react";
+import { Check, ChevronRight, GraduationCap, LogOut, Settings } from "lucide-react";
 import type { User } from "firebase/auth";
 import { useAuth } from "@/lib/auth-context";
 import { updateSettings } from "@/lib/settings";
@@ -131,6 +131,15 @@ export function AccountMenu({ user }: { user: User }) {
             </fieldset>
 
             <div className="p-1.5">
+              <Link
+                href="/cadeiras"
+                onClick={() => setOpen(false)}
+                className="pressable flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium text-ink transition-colors duration-150 hover-fine:bg-soil/10"
+              >
+                <GraduationCap className="size-4 text-soil" aria-hidden="true" />
+                Cadeiras da faculdade
+                <ChevronRight className="ml-auto size-3.5 text-soil/70" aria-hidden="true" />
+              </Link>
               <Link
                 href="/settings"
                 onClick={() => setOpen(false)}

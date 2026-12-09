@@ -3,14 +3,16 @@
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import { startTransition, Suspense, useEffect, useState, type ReactNode } from "react";
-import { CalendarDays, LogOut, PawPrint, Plus, Settings } from "lucide-react";
+import { CalendarDays, PawPrint, Plus, Settings } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth-context";
 import { useActivitiesInRange } from "@/lib/activities";
 import { nextDayKey, parseMonth, parseYear, todayKey, type DateKey } from "@/lib/dates";
 import { usePetIndicator } from "@/lib/pet-store";
-import { listenForeground, registerServiceWorker, scheduleLocalReminders } from "@/lib/push";
+import { listenForeground, scheduleLocalReminders } from "@/lib/push";
 import { QuickAddModal } from "@/components/day/quick-add-modal";
+import { MemoBar } from "@/components/memos/memo-bar";
+import { AccountMenu } from "./account-menu";
 import { ThemeSelector } from "./theme-selector";
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -53,12 +55,22 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Suspense>
 
           <div className="ml-auto flex min-w-0 items-center gap-1 min-[400px]:gap-1.5 sm:gap-2">
-            <Suspense fallback={<ThemeSelector />}>
+            <Suspense
+              fallback={
+                <div
+                  aria-hidden="true"
+                  className="size-9 rounded-full border border-soil/15 bg-surface/50"
+                />
+              }
+            >
               <HeaderActions />
             </Suspense>
           </div>
         </div>
       </header>
+      <Suspense fallback={null}>
+        <MemoBar />
+      </Suspense>
       <main
         id="conteudo"
         className="flex-1 pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]"
@@ -70,7 +82,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 }
 
 function HeaderActions() {
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
   const pathname = usePathname();
   const isPet = pathname.startsWith("/pet");
   const [lastCalendarPath, setLastCalendarPath] = useState("/");
@@ -136,29 +148,26 @@ function HeaderActions() {
         )}
       </Link>
 
-      <ThemeSelector />
+      {/* No celular o tema fica dentro do menu da conta. */}
+      <div className="hidden md:block">
+        <ThemeSelector />
+      </div>
 
-      <Link
-        href="/settings"
-        aria-label="Ajustes"
-        title="Ajustes"
-        className="pressable inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-soil/25 bg-surface/85 text-ink/80 transition-colors duration-150 hover-fine:border-soil/45 hover-fine:bg-surface hover-fine:text-ink"
-      >
-        <Settings className="size-[18px]" aria-hidden="true" />
-      </Link>
+      {user ? (
+        <AccountMenu user={user} />
+      ) : (
+        <Link
+          href="/settings"
+          aria-label="Ajustes"
+          title="Ajustes"
+          className="pressable inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-soil/25 bg-surface/85 text-ink/80 transition-colors duration-150 hover-fine:border-soil/45 hover-fine:bg-surface hover-fine:text-ink"
+        >
+          <Settings className="size-[18px]" aria-hidden="true" />
+        </Link>
+      )}
 
       {user && (
         <>
-          
-          <button
-            type="button"
-            onClick={() => signOut()}
-            aria-label="Sair"
-            title="Sair"
-            className="pressable inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-ink/80 transition-colors duration-150 hover-fine:bg-soil/10 hover-fine:text-ink"
-          >
-            <LogOut className="size-[18px]" aria-hidden="true" />
-          </button>
           <ReminderRuntime uid={user.uid} />
           <QuickAddModal
             open={quickAddOpen}
@@ -234,7 +243,6 @@ function ReminderRuntime({ uid }: { uid: string }) {
   const { activities } = useActivitiesInRange(today ? uid : undefined, rangeStart, rangeEnd);
 
   useEffect(() => {
-    registerServiceWorker().catch(() => undefined);
     let unsubscribe: (() => void) | undefined;
     listenForeground(({ title, body }) => toast(title, { description: body }))
       .then((fn) => (unsubscribe = fn))

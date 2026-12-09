@@ -11,6 +11,10 @@ service cloud.firestore {
       match /activities/{activityId} {
         allow read, write: if signedIn() && request.auth.uid == uid;
       }
+
+      match /memos/{memoId} {
+        allow read, write: if signedIn() && request.auth.uid == uid;
+      }
     }
 
     match /reminders/{activityId} {

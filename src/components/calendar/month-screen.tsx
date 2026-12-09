@@ -347,21 +347,39 @@ function DayCell({
       )}
 
       {total > 0 && (
-        <span className="mt-auto flex flex-wrap items-center justify-center gap-0.5 pb-0.5 md:hidden" aria-hidden="true">
-          {(items ?? []).slice(0, 4).map((item) => (
-            <span
-              key={item.id}
-              className="size-1.5 rounded-full"
-              style={{
-                backgroundColor:
-                  taskColorHex(item.color) ??
-                  (item.isFeatured ? "var(--color-sceptre)" : "var(--color-accent)"),
-              }}
-            />
-          ))}
-        </span>
+        <MobileCount items={items ?? []} />
       )}
     </button>
+  );
+}
+
+/**
+ * No celular a célula é pequena demais para títulos: mostra a quantidade de
+ * atividades, na cor do destaque (ou da primeira atividade). Tudo feito → esmaecido.
+ */
+function MobileCount({ items }: { items: Activity[] }) {
+  const lead = items.find((a) => a.isFeatured) ?? items[0];
+  const color =
+    taskColorHex(lead?.color) ??
+    (lead?.isFeatured ? "var(--color-sceptre)" : "var(--color-accent)");
+  const allDone = items.every((a) => a.status === "feito");
+
+  return (
+    <span className="mt-auto flex justify-center pb-0.5 md:hidden" aria-hidden="true">
+      <span
+        className={`inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] leading-none font-semibold tabular-nums ${
+          allDone ? "text-soil/70" : "text-ink"
+        }`}
+        style={{
+          backgroundColor: allDone
+            ? "color-mix(in srgb, var(--color-soil) 12%, transparent)"
+            : `color-mix(in srgb, ${color} 22%, transparent)`,
+          boxShadow: allDone ? undefined : `inset 0 0 0 1px color-mix(in srgb, ${color} 45%, transparent)`,
+        }}
+      >
+        {items.length}
+      </span>
+    </span>
   );
 }
 

@@ -19,7 +19,8 @@ npm run dev
 - **Painel do dia** (`?dia=2026-12-07`): adicionar, editar, reordenar, excluir com desfazer, filtrar por status, lembrete e destaque do dia (um por dia).
 - **Status**: A fazer, Em andamento, Pausado, Feito.
 - **Google Calendar (opcional)**: em Ajustes, conecte com o Google para importar eventos (mês/ano/dia) e enviar atividades. Sem conexão, o app funciona normalmente.
-- **PWA + notificações**: instalável; lembretes com horário disparam notificação no dispositivo.
+- **Lembretes soltos**: notas que ficam numa faixa discreta abaixo do cabeçalho, fora do kanban e do calendário. Podem notificar uma vez, todo dia ou toda semana.
+- **PWA + notificações**: instalável; lembretes com horário disparam notificação no dispositivo. O app se atualiza sozinho a cada deploy (o `/sw.js` leva a versão do build e a página recarrega quando não há edição em andamento).
 
 ## Firebase (projeto `calendar-4f8d3`)
 
@@ -46,4 +47,4 @@ O escopo `calendar.events` é sensível. Até o app passar pela verificação do
 - `src/components` — calendário, painel do dia, ajustes, UI
 - `src/lib` — Firebase, atividades, datas, Google Calendar, push
 - `design-system/MASTER.md` — paleta, tipografia, status e regras de motion
-- `public/sw.js` — service worker (shell offline, push, clique na notificação)
+- `src/app/sw.js/route.ts` — service worker versionado (shell offline, push, clique na notificação, atualização automática)

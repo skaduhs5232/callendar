@@ -4,6 +4,7 @@ import { deleteToken, getMessaging, getToken, isSupported, onMessage } from "fir
 import { addFcmToken, removeFcmToken } from "./settings";
 import { firebaseApp } from "./firebase";
 import type { Activity } from "./activities";
+import { nextMemoTrigger, type Memo } from "./memos";
 
 const VAPID_KEY = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY;
 
@@ -83,6 +84,30 @@ export function scheduleLocalReminders(activities: Activity[]): () => void {
         if (reg) await reg.showNotification("Lembrete do dia", options);
         else new Notification("Lembrete do dia", options);
       }, delay),
+    );
+  return () => timers.forEach((t) => window.clearTimeout(t));
+}
+
+/** Agenda notificações locais (app aberto/em segundo plano) para os lembretes soltos. */
+export function scheduleLocalMemoReminders(memos: Memo[]): () => void {
+  if (!("Notification" in window) || Notification.permission !== "granted") return () => undefined;
+  const now = Date.now();
+  const timers = memos
+    .map((m) => ({ m, at: nextMemoTrigger(m, now) }))
+    .filter((x): x is { m: Memo; at: number } => x.at !== null && x.at - now < MAX_LOCAL_DELAY_MS)
+    .map(({ m, at }) =>
+      window.setTimeout(async () => {
+        const reg = await navigator.serviceWorker?.getRegistration();
+        const options: NotificationOptions = {
+          body: m.text,
+          tag: `memo-${m.id}`,
+          icon: "/icon-192.png",
+          badge: "/icon-192.png",
+          data: { url: "/" },
+        };
+        if (reg) await reg.showNotification("Lembrete", options);
+        else new Notification("Lembrete", options);
+      }, at - now),
     );
   return () => timers.forEach((t) => window.clearTimeout(t));
 }

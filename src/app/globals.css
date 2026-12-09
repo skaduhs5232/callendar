@@ -595,6 +595,18 @@ body {
 .kanban-rail[data-dragging] {
   scroll-snap-type: none;
 }
+.memo-rail {
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+}
+.memo-rail > li {
+  scroll-snap-align: start;
+}
+.memo-rail::-webkit-scrollbar {
+  display: none;
+}
+
 .kanban-rail {
   overscroll-behavior-x: contain;
   scrollbar-width: none;

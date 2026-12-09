@@ -1,4 +1,13 @@
-const SHELL_CACHE = "calendario-shell-v1";
+/**
+ * Service worker servido por rota para embutir a versão do build. A cada deploy o
+ * conteúdo muda, o navegador instala o SW novo, ele assume na hora (skipWaiting +
+ * clients.claim) e o <PwaUpdater /> recarrega a página quando for seguro.
+ */
+const VERSION = process.env.NEXT_PUBLIC_APP_VERSION ?? "dev";
+
+const SCRIPT = /* js */ `
+const VERSION = ${JSON.stringify(VERSION)};
+const SHELL_CACHE = "calendario-shell-" + VERSION;
 const SHELL_URLS = ["/", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -15,9 +24,21 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== SHELL_CACHE).map((k) => caches.delete(k))))
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((k) => k.startsWith("calendario-shell-") && k !== SHELL_CACHE)
+            .map((k) => caches.delete(k)),
+        ),
+      )
       .then(() => self.clients.claim()),
   );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "GET_VERSION" && event.ports[0]) {
+    event.ports[0].postMessage(VERSION);
+  }
 });
 
 self.addEventListener("fetch", (event) => {
@@ -65,3 +86,14 @@ self.addEventListener("notificationclick", (event) => {
     }),
   );
 });
+`;
+
+export function GET() {
+  return new Response(SCRIPT, {
+    headers: {
+      "Content-Type": "application/javascript; charset=utf-8",
+      "Cache-Control": "no-cache, no-store, must-revalidate",
+      "Service-Worker-Allowed": "/",
+    },
+  });
+}

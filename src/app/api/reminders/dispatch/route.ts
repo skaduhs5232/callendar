@@ -1,11 +1,31 @@
 import { AdminNotConfiguredError, adminDb, sendToUser } from "@/lib/firebase-admin";
 
 const BATCH_LIMIT = 200;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 function dayUrl(date: string) {
   const [y, m] = date.split("-");
   return `/month/${y}/${Number(m)}?dia=${date}`;
 }
+
+/** Próximo disparo de um lembrete recorrente, sempre no futuro. */
+function nextRepeat(from: number, repeat: unknown, now: number): number | null {
+  if (repeat !== "daily" && repeat !== "weekly") return null;
+  const step = (repeat === "daily" ? 1 : 7) * DAY_MS;
+  // Passo em ms (UTC): em mudanças de horário de verão pode variar 1h; aceitável aqui.
+  const skips = Math.floor((now - from) / step) + 1;
+  return from + Math.max(1, skips) * step;
+}
+
+type ReminderDoc = {
+  uid: string;
+  title: string;
+  remindAt: number;
+  kind?: "memo";
+  memoId?: string;
+  date?: string;
+  repeat?: string;
+};
 
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
@@ -15,22 +35,27 @@ export async function GET(request: Request) {
 
   try {
     const db = adminDb();
+    const now = Date.now();
     const due = await db
       .collection("reminders")
-      .where("remindAt", "<=", Date.now())
+      .where("remindAt", "<=", now)
       .limit(BATCH_LIMIT)
       .get();
 
     let delivered = 0;
     for (const doc of due.docs) {
-      const { uid, title, date } = doc.data() as { uid: string; title: string; date: string };
-      delivered += await sendToUser(uid, {
-        title: "Lembrete do dia",
-        body: title,
-        url: dayUrl(date),
-        tag: `reminder-${doc.id}`,
+      const data = doc.data() as ReminderDoc;
+      const isMemo = data.kind === "memo";
+      delivered += await sendToUser(data.uid, {
+        title: isMemo ? "Lembrete" : "Lembrete do dia",
+        body: data.title,
+        url: isMemo || !data.date ? "/" : dayUrl(data.date),
+        tag: isMemo ? `memo-${data.memoId ?? doc.id}` : `reminder-${doc.id}`,
       }).catch(() => 0);
-      await doc.ref.delete();
+
+      const next = isMemo ? nextRepeat(data.remindAt, data.repeat, now) : null;
+      if (next) await doc.ref.update({ remindAt: next });
+      else await doc.ref.delete();
     }
 
     return Response.json({ processed: due.size, delivered });

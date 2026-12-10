@@ -46,6 +46,7 @@ import { HamsterLoader } from "@/components/ui/hamster-loader";
 import { DayPanel } from "@/components/day/day-panel";
 import { MemoIcon } from "@/components/memos/memo-icon";
 import { InvalidPeriod } from "@/components/calendar/invalid-period";
+import { AbsenceCounter } from "./absence-counter";
 import { CourseDialog } from "./course-dialog";
 
 export function CoursesScreen() {
@@ -430,6 +431,7 @@ function CourseCard({
             </span>
           )}
         </p>
+        <AbsenceCounter uid={uid} course={course} color={color} onEdit={onEdit} />
       </div>
 
       <div className="flex flex-wrap gap-1.5 border-t border-soil/10 px-4 py-2.5">

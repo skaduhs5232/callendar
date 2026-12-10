@@ -2,15 +2,20 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { Dialog } from "@base-ui/react/dialog";
-import { CalendarRange, Clock, GraduationCap, Plus, Trash2, X } from "lucide-react";
+import { CalendarRange, CalendarX2, Clock, GraduationCap, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { activityErrorMessage } from "@/lib/activities";
 import type { TaskColor } from "@/lib/colors";
 import {
+  COURSE_CREDITS_MAX,
   COURSE_NAME_MAX,
   createCourse,
+  maxAbsences,
   semesterPresets,
+  setCourseAbsences,
+  suggestedCredits,
   updateCourse,
+  workloadHours,
   WEEKDAY_LONG,
   type Course,
   type CourseSlot,
@@ -48,6 +53,10 @@ export function CourseDialog({ open, uid, course, seq, onClose }: Props) {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [slots, setSlots] = useState<SlotDraft[]>([]);
+  // Enquanto o aluno não mexe, os créditos acompanham os horários (1 h/a semanal = 1 crédito).
+  const [creditsText, setCreditsText] = useState("");
+  const [creditsTouched, setCreditsTouched] = useState(false);
+  const [absencesText, setAbsencesText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [prevKey, setPrevKey] = useState<number | null>(null);
@@ -66,6 +75,9 @@ export function CourseDialog({ open, uid, course, seq, onClose }: Props) {
       setStartDate(course?.startDate ?? semester.start);
       setEndDate(course?.endDate ?? semester.end);
       setSlots(course ? course.slots.map((s) => draft(s)) : [draft()]);
+      setCreditsText(course?.credits ? String(course.credits) : "");
+      setCreditsTouched(Boolean(course?.credits));
+      setAbsencesText(String(course?.absences ?? 0));
       setError(null);
     }
   }
@@ -84,6 +96,14 @@ export function CourseDialog({ open, uid, course, seq, onClose }: Props) {
       draft(last ? { weekday: Math.min(nextWeekday, 6), start: last.start, end: last.end } : {}),
     ]);
   }
+
+  const validSlots = slots.filter((s) => isValidTime(s.start) && isValidTime(s.end) && s.end > s.start);
+  const suggested = suggestedCredits(validSlots);
+  const creditsValue = creditsTouched ? creditsText : suggested ? String(suggested) : "";
+  const creditsNumber = creditsValue.trim() === "" ? null : Number(creditsValue);
+  const creditsValid =
+    creditsNumber === null ||
+    (Number.isInteger(creditsNumber) && creditsNumber >= 1 && creditsNumber <= COURSE_CREDITS_MAX);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -107,6 +127,15 @@ export function CourseDialog({ open, uid, course, seq, onClose }: Props) {
         return;
       }
     }
+    if (!creditsValid) {
+      setError(`Os créditos precisam ser um número inteiro de 1 a ${COURSE_CREDITS_MAX}.`);
+      return;
+    }
+    const absencesNumber = Number(absencesText);
+    if (course && (!Number.isInteger(absencesNumber) || absencesNumber < 0)) {
+      setError("As faltas precisam ser um número inteiro (0 ou mais).");
+      return;
+    }
 
     setSaving(true);
     try {
@@ -117,6 +146,7 @@ export function CourseDialog({ open, uid, course, seq, onClose }: Props) {
         color,
         startDate,
         endDate,
+        credits: creditsNumber,
         slots: slots.map(({ weekday, start, end, room: slotRoom }) => ({
           weekday,
           start,
@@ -124,8 +154,12 @@ export function CourseDialog({ open, uid, course, seq, onClose }: Props) {
           room: slotRoom,
         })),
       };
-      if (course) await updateCourse(uid, course, input);
-      else await createCourse(uid, input);
+      if (course) {
+        await updateCourse(uid, course, input);
+        if (absencesNumber !== course.absences) await setCourseAbsences(uid, course.id, absencesNumber);
+      } else {
+        await createCourse(uid, input);
+      }
       toast.success(course ? "Cadeira atualizada." : "Cadeira cadastrada.");
       onClose();
     } catch (err) {
@@ -359,6 +393,69 @@ export function CourseDialog({ open, uid, course, seq, onClose }: Props) {
                     <Plus className="size-4" aria-hidden="true" />
                     Adicionar horário
                   </Button>
+                </fieldset>
+
+                <fieldset className="space-y-2.5 rounded-xl border border-soil/20 bg-surface/65 p-3">
+                  <legend className="sr-only">Créditos e faltas</legend>
+                  <p className="inline-flex items-center gap-1.5 text-xs font-medium text-ink" aria-hidden="true">
+                    <CalendarX2 className="size-3.5 text-sceptre" />
+                    Créditos e faltas
+                  </p>
+                  <div className={`grid gap-2 ${course ? "grid-cols-2" : "grid-cols-1 sm:grid-cols-2"}`}>
+                    <div className="space-y-1">
+                      <label htmlFor="course-credits" className="block text-[11px] font-medium text-soil">
+                        Créditos
+                      </label>
+                      <input
+                        id="course-credits"
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={COURSE_CREDITS_MAX}
+                        step={1}
+                        value={creditsValue}
+                        onChange={(e) => {
+                          setCreditsText(e.target.value);
+                          setCreditsTouched(true);
+                          setError(null);
+                        }}
+                        placeholder="Ex.: 4"
+                        aria-describedby="course-credits-hint"
+                        className={fieldClass}
+                      />
+                    </div>
+                    {course && (
+                      <div className="space-y-1">
+                        <label htmlFor="course-absences" className="block text-[11px] font-medium text-soil">
+                          Faltas registradas (h/a)
+                        </label>
+                        <input
+                          id="course-absences"
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          step={1}
+                          value={absencesText}
+                          onChange={(e) => {
+                            setAbsencesText(e.target.value);
+                            setError(null);
+                          }}
+                          className={fieldClass}
+                        />
+                      </div>
+                    )}
+                  </div>
+                  <p id="course-credits-hint" className="text-[11px] text-soil">
+                    Some teóricos + práticos: no portal, &ldquo;2.2&rdquo; = 4 créditos. Cada crédito
+                    vale 18 h/a e a UNIFOR exige 75% de presença.
+                    {!creditsTouched && suggested ? " Sugerido pelos horários da semana." : ""}
+                  </p>
+                  {creditsValid && creditsNumber && (
+                    <p className="text-[11.5px] font-medium tabular-nums text-ink/85">
+                      {workloadHours(creditsNumber)} h/a no semestre · até {maxAbsences(creditsNumber)} faltas
+                      (25%)
+                    </p>
+                  )}
                 </fieldset>
 
                 {error && (

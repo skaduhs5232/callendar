@@ -40,15 +40,21 @@ export type Course = {
   slots: CourseSlot[];
   startDate: DateKey;
   endDate: DateKey;
+  /** Créditos totais (teóricos + práticos). null = não informado. */
+  credits: number | null;
+  /** Faltas registradas, em horas-aula (h/a). */
+  absences: number;
   createdAt: number;
   updatedAt: number;
 };
 
-export type CourseInput = Omit<Course, "id" | "createdAt" | "updatedAt">;
+/** Faltas só mudam pelo contador (setCourseAbsences), nunca pelo formulário. */
+export type CourseInput = Omit<Course, "id" | "createdAt" | "updatedAt" | "absences">;
 
 export type CourseStatus = "upcoming" | "active" | "ended";
 
 export const COURSE_NAME_MAX = 80;
+export const COURSE_CREDITS_MAX = 40;
 
 function coursesCol(uid: string) {
   return collection(db(), "users", uid, "courses");
@@ -75,6 +81,16 @@ function normalizeSlots(raw: unknown): CourseSlot[] {
   return out.sort((a, b) => a.weekday - b.weekday || a.start.localeCompare(b.start));
 }
 
+function credits(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= COURSE_CREDITS_MAX
+    ? value
+    : null;
+}
+
+function absences(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+}
+
 function fromDoc(id: string, data: DocumentData): Course {
   const startDate = isValidDateKey(data.startDate) ? data.startDate : "1970-01-01";
   const endDate = isValidDateKey(data.endDate) && data.endDate >= startDate ? data.endDate : startDate;
@@ -87,6 +103,8 @@ function fromDoc(id: string, data: DocumentData): Course {
     slots: normalizeSlots(data.slots),
     startDate,
     endDate,
+    credits: credits(data.credits),
+    absences: absences(data.absences),
     createdAt: typeof data.createdAt === "number" ? data.createdAt : 0,
     updatedAt: typeof data.updatedAt === "number" ? data.updatedAt : 0,
   };
@@ -101,6 +119,7 @@ function normalize(input: CourseInput) {
     slots: normalizeSlots(input.slots),
     startDate: input.startDate,
     endDate: input.endDate >= input.startDate ? input.endDate : input.startDate,
+    credits: credits(input.credits),
   };
 }
 
@@ -140,6 +159,93 @@ export function selectableCourses(courses: Course[], today: DateKey): Course[] {
 
 export function slotRoom(course: Course, slot: CourseSlot): string {
   return slot.room || course.room;
+}
+
+/* ------------------------------------------------------- faltas (UNIFOR) */
+
+/**
+ * Regras da UNIFOR:
+ * - 1 crédito = 18 horas-aula (h/a) no semestre; o portal mostra os créditos
+ *   como "T.P" (teóricos.práticos), e "2.2" = 4 créditos.
+ * - Frequência mínima de 75% da carga horária, ou seja, até 25% de faltas.
+ * - Cada aula (A, B, C…) tem 50 min e elas andam em pares: faltar a um
+ *   encontro de ~100 min conta 2 faltas.
+ */
+export const UNIFOR_HA_PER_CREDIT = 18;
+export const UNIFOR_MIN_ATTENDANCE = 0.75;
+export const CLASS_MINUTES = 50;
+
+function minutes(time: string) {
+  const [h, m] = time.split(":").map(Number);
+  return (h ?? 0) * 60 + (m ?? 0);
+}
+
+/** Carga horária total, em h/a. */
+export function workloadHours(credits: number) {
+  return credits * UNIFOR_HA_PER_CREDIT;
+}
+
+/** Máximo de faltas (h/a) sem reprovar: 25% da carga horária. */
+export function maxAbsences(credits: number) {
+  return Math.floor(workloadHours(credits) * (1 - UNIFOR_MIN_ATTENDANCE));
+}
+
+/** Quantas aulas de 50 min cabem num horário (19:00–20:40 → 2). */
+export function slotHours(slot: Pick<CourseSlot, "start" | "end">) {
+  return Math.max(1, Math.round((minutes(slot.end) - minutes(slot.start)) / CLASS_MINUTES));
+}
+
+/** h/a de um encontro típico da cadeira (o mais comum entre os horários). */
+export function meetingHours(course: Pick<Course, "slots">) {
+  if (course.slots.length === 0) return 2;
+  const counts = new Map<number, number>();
+  for (const slot of course.slots) {
+    const h = slotHours(slot);
+    counts.set(h, (counts.get(h) ?? 0) + 1);
+  }
+  let best = 2;
+  let bestCount = 0;
+  for (const [h, n] of counts) {
+    if (n > bestCount || (n === bestCount && h > best)) {
+      best = h;
+      bestCount = n;
+    }
+  }
+  return best;
+}
+
+/** Créditos prováveis: cada h/a semanal corresponde a 1 crédito. */
+export function suggestedCredits(slots: Pick<CourseSlot, "start" | "end">[]): number | null {
+  if (slots.length === 0) return null;
+  const total = slots.reduce((sum, slot) => sum + slotHours(slot), 0);
+  return Math.min(COURSE_CREDITS_MAX, total);
+}
+
+export type AbsenceLevel = "ok" | "warn" | "danger" | "over";
+
+export type AbsenceSummary = {
+  max: number;
+  used: number;
+  /** Faltas (h/a) que ainda podem acontecer; negativo = limite estourado. */
+  remaining: number;
+  /** Encontros inteiros que ainda podem ser perdidos. */
+  remainingMeetings: number;
+  perMeeting: number;
+  level: AbsenceLevel;
+};
+
+export function absenceSummary(
+  course: Pick<Course, "credits" | "absences" | "slots">,
+): AbsenceSummary | null {
+  if (!course.credits) return null;
+  const max = maxAbsences(course.credits);
+  const used = course.absences;
+  const remaining = max - used;
+  const perMeeting = meetingHours(course);
+  const remainingMeetings = remaining > 0 ? Math.floor(remaining / perMeeting) : 0;
+  const level: AbsenceLevel =
+    remaining < 0 ? "over" : remainingMeetings <= 1 ? "danger" : remaining < max / 2 ? "warn" : "ok";
+  return { max, used, remaining, remainingMeetings, perMeeting, level };
 }
 
 export const WEEKDAY_LONG = [
@@ -296,16 +402,32 @@ export function useCourseActivities(uid: string | undefined, courseId: string | 
 
 export async function createCourse(uid: string, input: CourseInput): Promise<string> {
   const now = Date.now();
-  const ref = await addDoc(coursesCol(uid), { ...normalize(input), createdAt: now, updatedAt: now });
+  const ref = await addDoc(coursesCol(uid), {
+    ...normalize(input),
+    absences: 0,
+    createdAt: now,
+    updatedAt: now,
+  });
   return ref.id;
 }
 
 export async function updateCourse(uid: string, course: Course, input: CourseInput) {
-  await setDoc(courseDoc(uid, course.id), {
-    ...normalize(input),
-    createdAt: course.createdAt,
-    updatedAt: Date.now(),
-  });
+  // merge: preserva campos fora do formulário (as faltas). Arrays como
+  // `slots` continuam sendo substituídos por inteiro.
+  await setDoc(
+    courseDoc(uid, course.id),
+    { ...normalize(input), createdAt: course.createdAt, updatedAt: Date.now() },
+    { merge: true },
+  );
+}
+
+/** Grava o total de faltas (h/a) da cadeira. */
+export async function setCourseAbsences(uid: string, courseId: string, value: number) {
+  await setDoc(
+    courseDoc(uid, courseId),
+    { absences: Math.max(0, Math.floor(value)), updatedAt: Date.now() },
+    { merge: true },
+  );
 }
 
 export async function deleteCourse(uid: string, course: Course) {

@@ -87,3 +87,83 @@ export function isLightHex(hex: string): boolean {
   const b = parseInt(clean.slice(4, 6), 16);
   return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.68;
 }
+
+/* ----------------------------------------------------- Cores de Post-its */
+
+export const POSTIT_DEFAULT_COLORS = [
+  { id: "amarelo", hex: "#FEF08A", label: "Amarelo" },
+  { id: "rosa", hex: "#FBCFE8", label: "Rosa" },
+  { id: "menta", hex: "#BBF7D0", label: "Menta" },
+  { id: "azul", hex: "#BFDBFE", label: "Azul" },
+  { id: "lavanda", hex: "#E9D5FF", label: "Lavanda" },
+  { id: "pessego", hex: "#FED7AA", label: "Pêssego" },
+] as const;
+
+export const DEFAULT_POSTIT_COLOR_HEX = POSTIT_DEFAULT_COLORS[0].hex;
+export const DEFAULT_POSTIT_COLOR_PRESETS: readonly string[] = POSTIT_DEFAULT_COLORS.map(
+  (c) => c.hex,
+);
+
+const POSTIT_LEGACY_HEX = new Map<string, string>(
+  POSTIT_DEFAULT_COLORS.map((c) => [c.id, c.hex]),
+);
+
+const POSTIT_DEFAULT_LABELS = new Map<string, string>(
+  POSTIT_DEFAULT_COLORS.map((c) => [c.hex.toUpperCase(), c.label]),
+);
+
+export function isPostItColorValue(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  return isHexColor(value) || POSTIT_LEGACY_HEX.has(value);
+}
+
+export function postItColorHex(value: string | null | undefined): string {
+  if (!value) return DEFAULT_POSTIT_COLOR_HEX;
+  if (isHexColor(value)) return normalizeHex(value);
+  return POSTIT_LEGACY_HEX.get(value) ?? DEFAULT_POSTIT_COLOR_HEX;
+}
+
+export function postItColorLabel(value: string): string {
+  const hex = postItColorHex(value);
+  return POSTIT_DEFAULT_LABELS.get(hex) ?? hex;
+}
+
+export function areDefaultPostItPresets(presets: readonly string[]): boolean {
+  if (presets.length !== DEFAULT_POSTIT_COLOR_PRESETS.length) return false;
+  return presets.every((hex, i) => normalizeHex(hex) === DEFAULT_POSTIT_COLOR_PRESETS[i]);
+}
+
+/** Luminância relativa WCAG (0 = preto, 1 = branco). */
+export function relativeLuminance(hex: string): number {
+  const clean = normalizeHex(hex).slice(1);
+  const channels = [0, 2, 4].map((offset) => {
+    const s = parseInt(clean.slice(offset, offset + 2), 16) / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * channels[0]! + 0.7152 * channels[1]! + 0.0722 * channels[2]!;
+}
+
+/**
+ * Deriva variáveis de superfície, cabeçalho, borda e tinta com contraste >= 4.5:1
+ * para qualquer cor hexadecimal personalizada de post-it.
+ */
+export function postItThemeVars(value: string): Record<string, string> {
+  const hex = postItColorHex(value);
+  const lum = relativeLuminance(hex);
+  const darkSurface = lum < 0.34;
+  const veryDarkSurface = lum < 0.06;
+
+  return {
+    "--postit-bg": hex,
+    "--postit-header": veryDarkSurface
+      ? `color-mix(in srgb, ${hex} 84%, #ffffff)`
+      : darkSurface
+        ? `color-mix(in srgb, ${hex} 84%, #000000)`
+        : `color-mix(in srgb, ${hex} 90%, #000000)`,
+    "--postit-border": darkSurface
+      ? "rgba(255, 255, 255, 0.22)"
+      : `color-mix(in srgb, ${hex} 68%, #000000)`,
+    "--postit-ink": darkSurface ? "#FAF8F5" : "#261E14",
+    "--postit-muted": darkSurface ? "rgba(250, 248, 245, 0.78)" : "rgba(38, 30, 20, 0.70)",
+  };
+}

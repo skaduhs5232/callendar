@@ -19,6 +19,10 @@ service cloud.firestore {
       match /courses/{courseId} {
         allow read, write: if signedIn() && request.auth.uid == uid;
       }
+
+      match /postits/{postitId} {
+        allow read, write: if signedIn() && request.auth.uid == uid;
+      }
     }
 
     match /reminders/{activityId} {

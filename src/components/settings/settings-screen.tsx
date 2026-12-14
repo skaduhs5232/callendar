@@ -8,7 +8,13 @@ import { authErrorMessage, useAuth } from "@/lib/auth-context";
 import { monthRange, todayKey, yearRange } from "@/lib/dates";
 import { clearCalendarToken, connectGoogleCalendar, getCalendarToken } from "@/lib/google-calendar";
 import { disablePush, enablePush, pushSupport } from "@/lib/push";
-import { updateSettings, useColorPresets, useSettings, type UserSettings } from "@/lib/settings";
+import {
+  updateSettings,
+  useColorPresets,
+  usePostItColorPresets,
+  useSettings,
+  type UserSettings,
+} from "@/lib/settings";
 import { useTheme } from "@/lib/theme-context";
 import { THEMES, type ThemeId } from "@/lib/themes";
 import { useCalendarActions } from "@/lib/use-calendar-actions";
@@ -144,20 +150,40 @@ function ThemeSection({ user }: { user: User }) {
 }
 
 function ColorPresetsSection({ user }: { user: User }) {
-  const { presets, isCustom, savePresets, resetPresets } = useColorPresets(user.uid);
+  const eventColors = useColorPresets(user.uid);
+  const postItColors = usePostItColorPresets(user.uid);
 
   return (
     <Section
       id="cores-padrao"
       title="Cores predefinidas"
-      description="Personalize a paleta rápida de cores exibida ao criar ou editar eventos. Suas cores salvas substituem as predefinições em toda a sua conta."
+      description="Personalize paletas separadas para agendamentos/lembretes e para os seus post-its. Cada categoria é salva de forma independente na sua conta."
     >
-      <ColorPresetsManager
-        presets={presets}
-        isCustom={isCustom}
-        onSave={savePresets}
-        onReset={resetPresets}
-      />
+      <div className="space-y-6">
+        <div className="rounded-2xl border border-soil/15 bg-surface/75 p-4 sm:p-5">
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-sceptre">
+            Eventos, lembretes e cadeiras
+          </h3>
+          <ColorPresetsManager
+            presets={eventColors.presets}
+            isCustom={eventColors.isCustom}
+            onSave={eventColors.savePresets}
+            onReset={eventColors.resetPresets}
+          />
+        </div>
+
+        <div className="rounded-2xl border border-soil/15 bg-surface/75 p-4 sm:p-5">
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-sceptre">
+            Post-its
+          </h3>
+          <ColorPresetsManager
+            presets={postItColors.presets}
+            isCustom={postItColors.isCustom}
+            onSave={postItColors.savePresets}
+            onReset={postItColors.resetPresets}
+          />
+        </div>
+      </div>
     </Section>
   );
 }

@@ -3,8 +3,10 @@
 import { arrayRemove, arrayUnion, doc, onSnapshot, setDoc } from "firebase/firestore";
 import { useCallback, useEffect, useState } from "react";
 import {
+  areDefaultPostItPresets,
   areDefaultPresets,
   DEFAULT_COLOR_PRESETS,
+  DEFAULT_POSTIT_COLOR_PRESETS,
   normalizeColorPresets,
 } from "./colors";
 import { db } from "./firebase";
@@ -17,6 +19,7 @@ export type UserSettings = {
   fcmTokens: string[];
   theme?: ThemeId;
   colorPresets?: string[];
+  postItColorPresets?: string[];
 };
 
 const DEFAULTS: UserSettings = {
@@ -39,7 +42,11 @@ export function useSettings(uid: string | undefined) {
       const data = snap.data()?.settings ?? {};
       const theme = isThemeId(data.theme) ? data.theme : undefined;
       const colorPresets = normalizeColorPresets(data.colorPresets);
-      setState({ uid, settings: { ...DEFAULTS, ...data, theme, colorPresets } });
+      const postItColorPresets = normalizeColorPresets(data.postItColorPresets);
+      setState({
+        uid,
+        settings: { ...DEFAULTS, ...data, theme, colorPresets, postItColorPresets },
+      });
     });
   }, [uid]);
 
@@ -68,6 +75,32 @@ export function useColorPresets(uid: string | undefined) {
   const resetPresets = useCallback(async () => {
     if (!uid) return;
     await updateSettings(uid, { colorPresets: [...DEFAULT_COLOR_PRESETS] });
+  }, [uid]);
+
+  return { presets, isCustom, savePresets, resetPresets, canSave: Boolean(uid) };
+}
+
+/**
+ * Paleta de cores predefinidas exclusiva dos Post-its (categoria separada das
+ * cores de agendamentos/eventos e lembretes, sem conflito entre elas).
+ */
+export function usePostItColorPresets(uid: string | undefined) {
+  const { settings } = useSettings(uid);
+  const presets = settings.postItColorPresets ?? [...DEFAULT_POSTIT_COLOR_PRESETS];
+  const isCustom = !areDefaultPostItPresets(presets);
+
+  const savePresets = useCallback(
+    async (next: string[]) => {
+      if (!uid) return;
+      const normalized = normalizeColorPresets(next) ?? [...DEFAULT_POSTIT_COLOR_PRESETS];
+      await updateSettings(uid, { postItColorPresets: normalized });
+    },
+    [uid],
+  );
+
+  const resetPresets = useCallback(async () => {
+    if (!uid) return;
+    await updateSettings(uid, { postItColorPresets: [...DEFAULT_POSTIT_COLOR_PRESETS] });
   }, [uid]);
 
   return { presets, isCustom, savePresets, resetPresets, canSave: Boolean(uid) };

@@ -8,7 +8,17 @@ import { updateSettings } from "@/lib/settings";
 import { useTheme } from "@/lib/theme-context";
 import { THEMES, type ThemeId } from "@/lib/themes";
 
-export function ThemeSelector() {
+export function ThemeSelector({
+  compact = false,
+  side = "bottom",
+  align = "end",
+  className = "",
+}: {
+  compact?: boolean;
+  side?: "top" | "bottom" | "right" | "left";
+  align?: "start" | "center" | "end";
+  className?: string;
+} = {}) {
   const [open, setOpen] = useState(false);
   const { theme, themeMeta, setTheme } = useTheme();
   const { user } = useAuth();
@@ -26,24 +36,28 @@ export function ThemeSelector() {
       <Popover.Trigger
         aria-label={`Escolher tema (atual: ${themeMeta.name})`}
         title={`Tema: ${themeMeta.name}`}
-        className="pressable inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-soil/25 bg-surface/85 px-2.5 text-xs font-medium text-ink transition-colors duration-150 hover-fine:border-soil/45 hover-fine:bg-surface data-[popup-open]:border-sceptre/50 data-[popup-open]:bg-cerulean/60"
+        className={`pressable inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-soil/25 bg-surface/85 text-xs font-medium text-ink transition-colors duration-150 hover-fine:border-soil/45 hover-fine:bg-surface data-[popup-open]:border-sceptre/50 data-[popup-open]:bg-cerulean/60 ${
+          compact ? "w-10 justify-center px-0" : "px-2.5"
+        } ${className}`}
       >
         <Palette className="size-4 shrink-0 text-sceptre" aria-hidden="true" />
-        <span className="hidden lg:inline">{themeMeta.name}</span>
-        <span className="flex items-center -space-x-1" aria-hidden="true">
-          <span
-            className="size-2.5 rounded-full ring-1 ring-surface"
-            style={{ backgroundColor: themeMeta.swatches[1] }}
-          />
-          <span
-            className="size-2.5 rounded-full ring-1 ring-surface"
-            style={{ backgroundColor: themeMeta.swatches[2] }}
-          />
-        </span>
+        {!compact && <span className="truncate">{themeMeta.name}</span>}
+        {!compact && (
+          <span className="ml-auto flex shrink-0 items-center -space-x-1" aria-hidden="true">
+            <span
+              className="size-2.5 rounded-full ring-1 ring-surface"
+              style={{ backgroundColor: themeMeta.swatches[1] }}
+            />
+            <span
+              className="size-2.5 rounded-full ring-1 ring-surface"
+              style={{ backgroundColor: themeMeta.swatches[2] }}
+            />
+          </span>
+        )}
       </Popover.Trigger>
 
       <Popover.Portal>
-        <Popover.Positioner sideOffset={8} align="end" collisionPadding={8} className="z-[90]">
+        <Popover.Positioner side={side} sideOffset={8} align={align} collisionPadding={8} className="z-[90]">
           <Popover.Popup
             aria-label="Selecionar tema do calendário"
             className="base-popover custom-scrollbar max-h-[min(75dvh,420px)] w-72 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-xl border border-soil/25 bg-surface-elevated p-2 shadow-xl ring-1 ring-ink/10 outline-none"

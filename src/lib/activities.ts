@@ -299,6 +299,85 @@ export function useOverdueActivities(uid: string | undefined, today: DateKey) {
   return { overdue, loading, error };
 }
 
+const IN_PROGRESS_RETRY_MAX_MS = 30_000;
+
+/**
+ * Todas as atividades com status "em_andamento", independente da data
+ * (passadas, de hoje, de vários dias ou futuras). Usa filtro simples em `status`
+ * (sem exigir índice composto no Firestore) e ordena cronologicamente no cliente.
+ */
+export function useInProgressActivities(uid: string | undefined) {
+  const [state, setState] = useState<{
+    uid: string;
+    activities: Activity[];
+    error: Error | null;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!uid) return;
+    let alive = true;
+    let failed = false;
+    let attempt = 0;
+    let timer: number | undefined;
+    let unsubscribe = () => {};
+
+    const subscribe = () => {
+      window.clearTimeout(timer);
+      unsubscribe();
+      failed = false;
+      const q = query(activitiesCol(uid), where("status", "==", "em_andamento"));
+      unsubscribe = onSnapshot(
+        q,
+        (snap) => {
+          attempt = 0;
+          const items = snap.docs
+            .map((d) => fromDoc(d.id, d.data()))
+            .sort(
+              (a, b) =>
+                a.date.localeCompare(b.date) || a.order - b.order || a.createdAt - b.createdAt,
+            );
+          setState({ uid, activities: items, error: null });
+        },
+        (error) => {
+          if (!alive) return;
+          failed = true;
+          setState((prev) => ({
+            uid,
+            activities: prev?.uid === uid ? prev.activities : [],
+            error,
+          }));
+          timer = window.setTimeout(
+            subscribe,
+            Math.min(IN_PROGRESS_RETRY_MAX_MS, 1000 * 2 ** attempt++),
+          );
+        },
+      );
+    };
+
+    const retryNow = () => {
+      if (failed && document.visibilityState === "visible") subscribe();
+    };
+
+    subscribe();
+    window.addEventListener("online", retryNow);
+    document.addEventListener("visibilitychange", retryNow);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+      window.removeEventListener("online", retryNow);
+      document.removeEventListener("visibilitychange", retryNow);
+      unsubscribe();
+    };
+  }, [uid]);
+
+  const current = state && state.uid === uid ? state : null;
+  return {
+    activities: current?.activities ?? [],
+    loading: Boolean(uid) && current === null,
+    error: current?.error ?? null,
+  };
+}
+
 /**
  * Move atividades para outro dia mantendo a duração (vários dias) e a hora do
  * lembrete; lembretes que cairiam no passado são descartados. Vão para o fim da lista do dia.

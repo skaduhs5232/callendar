@@ -20,7 +20,17 @@ function initials(user: User): string {
  * Menu da conta: reúne tema, ajustes e sair num só botão para aliviar o cabeçalho
  * no celular. Sair pede confirmação para evitar toques acidentais.
  */
-export function AccountMenu({ user }: { user: User }) {
+export function AccountMenu({
+  user,
+  expanded = false,
+  side = "bottom",
+  align = "end",
+}: {
+  user: User;
+  expanded?: boolean;
+  side?: "top" | "bottom" | "right" | "left";
+  align?: "start" | "center" | "end";
+}) {
   const { signOut } = useAuth();
   const { theme, setTheme } = useTheme();
   const [open, setOpen] = useState(false);
@@ -53,28 +63,46 @@ export function AccountMenu({ user }: { user: User }) {
       <Popover.Trigger
         aria-label="Menu da conta"
         title="Conta, tema e ajustes"
-        className="pressable inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-soil/25 bg-surface/85 p-0.5 transition-colors duration-150 hover-fine:border-soil/45 data-[popup-open]:border-sceptre/60 data-[popup-open]:ring-2 data-[popup-open]:ring-sceptre/20"
+        className={
+          expanded
+            ? "pressable flex w-full cursor-pointer items-center gap-2.5 rounded-lg border border-soil/20 bg-surface/80 p-1.5 text-left transition-colors duration-150 hover-fine:border-soil/40 hover-fine:bg-surface data-[popup-open]:border-sceptre/60 data-[popup-open]:ring-2 data-[popup-open]:ring-sceptre/20"
+            : "pressable inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-soil/25 bg-surface/85 p-0.5 transition-colors duration-150 hover-fine:border-soil/45 data-[popup-open]:border-sceptre/60 data-[popup-open]:ring-2 data-[popup-open]:ring-sceptre/20"
+        }
       >
-        {user.photoURL ? (
-          // eslint-disable-next-line @next/next/no-img-element -- avatar externo pequeno
-          <img
-            src={user.photoURL}
-            alt=""
-            referrerPolicy="no-referrer"
-            className="size-full rounded-full object-cover"
-          />
-        ) : (
-          <span
-            aria-hidden="true"
-            className="inline-flex size-full items-center justify-center rounded-full bg-sceptre text-[11px] font-semibold text-on-sceptre"
-          >
-            {initials(user)}
+        <span className="inline-flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full">
+          {user.photoURL ? (
+            // eslint-disable-next-line @next/next/no-img-element -- avatar externo pequeno
+            <img
+              src={user.photoURL}
+              alt=""
+              referrerPolicy="no-referrer"
+              className="size-full rounded-full object-cover"
+            />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="inline-flex size-full items-center justify-center rounded-full bg-sceptre text-[11px] font-semibold text-on-sceptre"
+            >
+              {initials(user)}
+            </span>
+          )}
+        </span>
+        {expanded && (
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[12.5px] font-semibold leading-tight text-ink">
+              {name}
+            </span>
+            {user.email && (
+              <span className="block truncate text-[11px] leading-tight text-soil">
+                {user.email}
+              </span>
+            )}
           </span>
         )}
       </Popover.Trigger>
 
       <Popover.Portal>
-        <Popover.Positioner sideOffset={8} align="end" collisionPadding={8} className="z-[90]">
+        <Popover.Positioner side={side} sideOffset={8} align={align} collisionPadding={8} className="z-[90]">
           <Popover.Popup
             aria-label="Menu da conta"
             className="base-popover w-72 max-w-[calc(100vw-1rem)] overflow-hidden rounded-xl border border-soil/25 bg-surface-elevated shadow-xl ring-1 ring-ink/10 outline-none"

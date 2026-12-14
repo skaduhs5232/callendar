@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { isSameMonth } from "date-fns";
 import { CalendarArrowDown, CheckCircle2, Plus, Sparkles } from "lucide-react";
 import { groupByDate, useActivitiesInRange, type Activity } from "@/lib/activities";
@@ -29,6 +29,7 @@ import { memosByDate, useMemos, type Memo } from "@/lib/memos";
 import { Button } from "@/components/ui/button";
 import { MemoIcon } from "@/components/memos/memo-icon";
 import { DayPanel } from "@/components/day/day-panel";
+import { PostItDock, PostItFloatingLayer, useMonthPostIts } from "@/components/postits/month-postits";
 import { Highlights } from "./highlights";
 import { InvalidPeriod } from "./invalid-period";
 import { PeriodNav } from "./period-nav";
@@ -71,8 +72,24 @@ function MonthView({ user, year, monthIndex }: { user: User; year: number; month
   const doneCount = activities.filter((a) => a.status === "feito").length;
   const pct = activities.length > 0 ? Math.round((doneCount / activities.length) * 100) : 0;
 
+  const boardRef = useRef<HTMLDivElement>(null);
+  const spawnRef = useRef<HTMLDivElement>(null);
+  const postIts = useMonthPostIts(user.uid, boardRef, spawnRef, [
+    year,
+    monthIndex,
+    days.length,
+    highlights.length,
+  ]);
+  const unpositionedCount = postIts.postits.filter(
+    (p) => !(p.id in postIts.layout.positions),
+  ).length;
+
   return (
-    <div className="mx-auto max-w-7xl px-3 pt-4 pb-16 min-[400px]:px-4 sm:px-8 sm:pt-6 2xl:max-w-[96rem]">
+    <div
+      ref={boardRef}
+      style={postIts.requiredMinHeight ? { minHeight: postIts.requiredMinHeight } : undefined}
+      className="relative mx-auto max-w-7xl px-3 pt-4 pb-16 min-[400px]:px-4 sm:px-8 sm:pt-6 2xl:max-w-[96rem]"
+    >
       <header className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-4 border-b border-soil/15 pb-5">
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
           <PeriodPicker year={year} monthIndex={monthIndex} label={name} />
@@ -158,21 +175,37 @@ function MonthView({ user, year, monthIndex }: { user: User; year: number; month
         </div>
       </div>
 
-      {highlights.length > 0 && (
-        <section
-          aria-labelledby="month-highlights"
-          className="mt-8 rounded-2xl border border-soil/15 bg-surface/80 p-4 shadow-2xs sm:mt-10 sm:max-w-md sm:p-5"
-        >
-          <h2
-            id="month-highlights"
-            className="mb-3.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-sceptre"
+      <div className="mt-8 flex flex-col items-start gap-6 sm:mt-10 md:flex-row md:justify-between">
+        {highlights.length > 0 && (
+          <section
+            aria-labelledby="month-highlights"
+            className="w-full rounded-2xl border border-soil/15 bg-surface/80 p-4 shadow-2xs sm:p-5 md:max-w-md md:shrink-0"
           >
-            <Sparkles className="size-3.5 text-accent" aria-hidden="true" />
-            Destaques de {name.toLowerCase()}
-          </h2>
-          <Highlights items={highlights} onSelect={setDay} />
-        </section>
-      )}
+            <h2
+              id="month-highlights"
+              className="mb-3.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-sceptre"
+            >
+              <Sparkles className="size-3.5 text-accent" aria-hidden="true" />
+              Destaques de {name.toLowerCase()}
+            </h2>
+            <Highlights items={highlights} onSelect={setDay} />
+          </section>
+        )}
+
+        <PostItDock
+          uid={user.uid}
+          spawnRef={spawnRef}
+          totalCount={postIts.postits.length}
+          unpositionedCount={unpositionedCount}
+          selectedColor={postIts.selectedColor}
+          onSelectColor={postIts.setSelectedColor}
+          creating={postIts.creating}
+          onCreate={postIts.handleCreate}
+          error={postIts.error}
+        />
+      </div>
+
+      <PostItFloatingLayer uid={user.uid} boardRef={boardRef} controller={postIts} />
 
       <DayPanel user={user} settings={settings} day={day} onChangeDay={setDay} />
     </div>

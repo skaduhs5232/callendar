@@ -58,7 +58,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Toaster
           position="bottom-center"
           offset={{ bottom: "max(24px, calc(env(safe-area-inset-bottom) + 12px))" }}
-          mobileOffset={{ bottom: "max(16px, calc(env(safe-area-inset-bottom) + 8px))" }}
+          mobileOffset={{ bottom: "max(76px, calc(env(safe-area-inset-bottom) + 68px))" }}
           toastOptions={{
             style: {
               background: "var(--color-surface-elevated)",

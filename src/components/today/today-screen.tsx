@@ -1,13 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo } from "react";
 import { addDays } from "date-fns";
 import {
+  ArrowRight,
   CalendarDays,
   CalendarRange,
   CheckCircle2,
   Columns3,
   LayoutTemplate,
+  PlayCircle,
   Plus,
   StickyNote,
   Sun,
@@ -17,6 +20,7 @@ import { DayClasses } from "@/components/courses/day-classes";
 import { toast } from "sonner";
 import type { User } from "firebase/auth";
 import {
+  activityEnd,
   activityErrorMessage,
   groupByDate,
   MAX_FEATURED_PER_DAY,
@@ -24,6 +28,7 @@ import {
   sortActivities,
   swapOrder,
   useActivitiesInRange,
+  useInProgressActivities,
   type Activity,
 } from "@/lib/activities";
 import { useAuth } from "@/lib/auth-context";
@@ -77,6 +82,12 @@ function TodayView({ user }: { user: User }) {
 
   const { activities: todayRaw, loading } = useActivitiesInRange(user.uid, today, today);
   const todayList = useMemo(() => sortActivities(todayRaw), [todayRaw]);
+
+  const { activities: allInProgress } = useInProgressActivities(user.uid);
+  const otherDaysInProgress = useMemo(
+    () => allInProgress.filter((a) => a.date > today || activityEnd(a) < today),
+    [allInProgress, today],
+  );
 
   const upcomingStart = nextDayKey(today);
   const upcomingEnd = toKey(addDays(fromKey(today), UPCOMING_DAYS));
@@ -149,6 +160,19 @@ function TodayView({ user }: { user: User }) {
               <span className="rounded-full border border-soil/15 bg-surface/75 px-2.5 py-1">
                 Nada marcado para hoje
               </span>
+            )}
+            {otherDaysInProgress.length > 0 && (
+              <Link
+                href="/em-andamento"
+                className="pressable inline-flex items-center gap-1.5 rounded-full border border-sceptre/25 bg-surface/85 px-2.5 py-1 font-medium text-sceptre transition-colors duration-150 hover-fine:border-sceptre/50 hover-fine:bg-cerulean/45"
+              >
+                <PlayCircle className="size-3.5 shrink-0" aria-hidden="true" />
+                {otherDaysInProgress.length}{" "}
+                {otherDaysInProgress.length === 1
+                  ? "em andamento em outro dia"
+                  : "em andamento em outros dias"}
+                <ArrowRight className="size-3 shrink-0" aria-hidden="true" />
+              </Link>
             )}
           </div>
         </div>

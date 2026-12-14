@@ -831,3 +831,76 @@ body.is-dragging * {
   background: color-mix(in srgb, var(--color-soil) 10%, transparent);
   border-radius: 6px;
 }
+
+/* ===================== Post-its ===================== */
+.postit-card {
+  background-color: var(--postit-bg);
+  color: var(--postit-ink);
+  border: 1px solid var(--postit-border);
+  box-shadow:
+    0 10px 22px -12px rgba(0, 0, 0, 0.26),
+    0 2px 6px -2px rgba(0, 0, 0, 0.12);
+  transition:
+    box-shadow 180ms var(--ease-out),
+    background-color 180ms var(--ease-out),
+    border-color 180ms var(--ease-out);
+}
+
+.postit-card[data-dragging="true"] {
+  transition: none;
+  box-shadow:
+    0 22px 44px -14px rgba(0, 0, 0, 0.34),
+    0 6px 14px -4px rgba(0, 0, 0, 0.16);
+}
+
+.postit-header {
+  background-color: var(--postit-header);
+  border-bottom: 1px solid var(--postit-border);
+}
+
+@keyframes postit-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.postit-enter-grid {
+  animation: postit-pop 200ms var(--ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .postit-enter-grid {
+    animation: view-enter-fade 150ms ease both;
+  }
+}
+
+/* Mobile slide-over navigation drawer */
+.mobile-nav-drawer {
+  transform: translateX(0);
+  opacity: 1;
+  transition: transform 280ms var(--ease-drawer);
+}
+.mobile-nav-drawer[data-starting-style],
+.mobile-nav-drawer[data-ending-style] {
+  transform: translateX(-100%);
+}
+.mobile-nav-drawer[data-ending-style] {
+  transition-duration: 200ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-nav-drawer {
+    transform: none;
+    transition: opacity 160ms ease;
+  }
+  .mobile-nav-drawer[data-starting-style],
+  .mobile-nav-drawer[data-ending-style] {
+    transform: none;
+    opacity: 0;
+  }
+}

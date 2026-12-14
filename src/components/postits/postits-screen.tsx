@@ -7,6 +7,7 @@ import type { User } from "firebase/auth";
 import { activityErrorMessage } from "@/lib/activities";
 import { useAuth } from "@/lib/auth-context";
 import { postItColorHex, postItColorLabel } from "@/lib/colors";
+import { postItPlainText } from "@/lib/postit-format";
 import {
   createPostIt,
   DEFAULT_POSTIT_COLOR,
@@ -86,7 +87,7 @@ function PostItsView({ user }: { user: User }) {
       if (effectiveFilterColor !== "all" && postItColorHex(p.color) !== effectiveFilterColor) {
         return false;
       }
-      if (q && !p.content.toLowerCase().includes(q)) return false;
+      if (q && !postItPlainText(p.content).toLowerCase().includes(q)) return false;
       return true;
     });
   }, [postits, effectiveFilterColor, query]);

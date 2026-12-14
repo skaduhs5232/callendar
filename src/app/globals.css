@@ -263,7 +263,8 @@ html {
   }
 
   input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="button"], [type="submit"]),
-  textarea {
+  textarea,
+  [contenteditable="true"] {
     cursor: text !important;
   }
 }
@@ -856,6 +857,138 @@ body.is-dragging * {
 .postit-header {
   background-color: var(--postit-header);
   border-bottom: 1px solid var(--postit-border);
+}
+
+.postit-toolbar {
+  border-top: 1px solid var(--postit-border);
+  background-color: color-mix(in srgb, var(--postit-header) 55%, transparent);
+}
+
+.postit-editor {
+  color: var(--postit-ink);
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.postit-editor[data-empty="true"]::before {
+  content: attr(data-placeholder);
+  color: var(--postit-muted);
+  opacity: 0.72;
+  pointer-events: none;
+  display: block;
+  height: 0;
+}
+
+.postit-editor strong,
+.postit-editor b {
+  font-weight: 700;
+}
+
+.postit-editor em,
+.postit-editor i {
+  font-style: italic;
+}
+
+.postit-editor u {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.postit-editor s,
+.postit-editor strike,
+.postit-editor del {
+  text-decoration: line-through;
+  opacity: 0.72;
+}
+
+.postit-editor mark {
+  background-color: color-mix(in srgb, var(--postit-ink) 16%, transparent);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 3px;
+  box-decoration-break: clone;
+}
+
+.postit-editor h3 {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  line-height: 1.3;
+  font-weight: 700;
+  margin: 0.25rem 0 0.2rem;
+}
+
+.postit-editor h3:first-child {
+  margin-top: 0;
+}
+
+.postit-editor ul:not([data-type="checklist"]) {
+  list-style-type: disc;
+  padding-left: 1.25rem;
+  margin: 0.2rem 0;
+}
+
+.postit-editor ol {
+  list-style-type: decimal;
+  padding-left: 1.35rem;
+  margin: 0.2rem 0;
+}
+
+.postit-editor li {
+  margin: 0.12rem 0;
+}
+
+.postit-editor li::marker {
+  color: var(--postit-muted);
+  font-weight: 600;
+}
+
+.postit-editor ul[data-type="checklist"] {
+  list-style: none;
+  padding-left: 0;
+  margin: 0.25rem 0;
+}
+
+.postit-editor ul[data-type="checklist"] > li {
+  position: relative;
+  padding-left: 1.45rem;
+  min-height: 1.4em;
+}
+
+.postit-editor ul[data-type="checklist"] > li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.22em;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1.5px solid var(--postit-muted);
+  background-color: color-mix(in srgb, var(--postit-bg) 65%, transparent);
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out);
+}
+
+.postit-editor ul[data-type="checklist"] > li[data-checked="true"] {
+  text-decoration: line-through;
+  opacity: 0.65;
+}
+
+.postit-editor ul[data-type="checklist"] > li[data-checked="true"]::before {
+  border-color: var(--postit-ink);
+  background-color: var(--postit-ink);
+}
+
+.postit-editor ul[data-type="checklist"] > li[data-checked="true"]::after {
+  content: "";
+  position: absolute;
+  left: 4.5px;
+  top: 0.36em;
+  width: 5px;
+  height: 8px;
+  border-right: 1.8px solid var(--postit-bg);
+  border-bottom: 1.8px solid var(--postit-bg);
+  transform: rotate(40deg);
+  pointer-events: none;
 }
 
 @keyframes postit-pop {

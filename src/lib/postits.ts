@@ -22,7 +22,7 @@ import { db } from "./firebase";
 export type PostItColor = string;
 
 export const DEFAULT_POSTIT_COLOR: PostItColor = DEFAULT_POSTIT_COLOR_HEX;
-export const POSTIT_MAX_LENGTH = 2000;
+export const POSTIT_MAX_LENGTH = 8000;
 
 export type PostIt = {
   id: string;

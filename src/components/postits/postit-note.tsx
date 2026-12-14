@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { GripHorizontal, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { activityErrorMessage } from "@/lib/activities";
@@ -17,6 +17,7 @@ import {
 } from "@/lib/postits";
 import { usePrefersReducedMotion } from "@/lib/use-reduced-motion";
 import { PostItColorPicker } from "./postit-color-picker";
+import { PostItRichEditor } from "./postit-rich-editor";
 
 export const FLOATING_POSTIT_WIDTH = 256;
 export const FLOATING_POSTIT_MIN_HEIGHT = 208;
@@ -54,34 +55,19 @@ export function PostItNote(props: PostItNoteProps) {
   const { uid, postIt, autoFocus, onAutoFocused, onDeleted } = props;
   const reducedMotion = usePrefersReducedMotion();
 
-  const [draft, setDraft] = useState(postIt.content);
   const [saving, setSaving] = useState(false);
   const [previewHex, setPreviewHex] = useState<string | null>(null);
 
   const cardRef = useRef<HTMLDivElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const focusedRef = useRef(false);
   const dirtyRef = useRef(false);
   const latestDraftRef = useRef(postIt.content);
   const timerRef = useRef<number | undefined>(undefined);
 
-  // Sincroniza conteúdo vindo do Firebase quando o usuário não está editando localmente.
   useEffect(() => {
-    if (!focusedRef.current && !dirtyRef.current) {
+    if (!dirtyRef.current) {
       latestDraftRef.current = postIt.content;
-      startTransition(() => setDraft(postIt.content));
     }
   }, [postIt.content]);
-
-  useEffect(() => {
-    if (!autoFocus) return;
-    const el = textareaRef.current;
-    if (!el) return;
-    el.focus();
-    const end = el.value.length;
-    el.setSelectionRange(end, end);
-    onAutoFocused?.();
-  }, [autoFocus, onAutoFocused]);
 
   const persistContent = async (value: string) => {
     dirtyRef.current = false;
@@ -124,7 +110,6 @@ export function PostItNote(props: PostItNoteProps) {
 
   function handleChange(next: string) {
     const clipped = next.slice(0, POSTIT_MAX_LENGTH);
-    setDraft(clipped);
     latestDraftRef.current = clipped;
     dirtyRef.current = true;
     window.clearTimeout(timerRef.current);
@@ -356,24 +341,14 @@ export function PostItNote(props: PostItNoteProps) {
         </div>
       </div>
 
-      <textarea
-        ref={textareaRef}
-        value={draft}
-        onChange={(e) => handleChange(e.target.value)}
-        onFocus={() => {
-          focusedRef.current = true;
-          if (isFloating) props.onBringToFront(postIt.id);
-        }}
-        onBlur={() => {
-          focusedRef.current = false;
-          flushIfDirty();
-        }}
-        placeholder="Escreva uma anotação…"
-        maxLength={POSTIT_MAX_LENGTH}
-        rows={isFloating ? 6 : 7}
-        aria-label="Texto do post-it"
-        className="custom-scrollbar w-full flex-1 resize-none bg-transparent px-3 py-2.5 text-[13.5px] leading-relaxed placeholder:opacity-55 focus:outline-none"
-        style={{ color: "var(--postit-ink)" }}
+      <PostItRichEditor
+        content={postIt.content}
+        autoFocus={autoFocus}
+        onAutoFocused={onAutoFocused}
+        onChange={handleChange}
+        onFocus={isFloating ? () => props.onBringToFront(postIt.id) : undefined}
+        onBlur={flushIfDirty}
+        compact={isFloating}
       />
     </article>
   );

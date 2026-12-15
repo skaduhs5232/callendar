@@ -30,6 +30,13 @@ import {
   type DateKey,
 } from "./dates";
 import { buildRecurrenceOccurrences, type RecurrenceConfig } from "./recurrence";
+import {
+  normalizeCategory,
+  normalizePriority,
+  PRIORITY_RANK,
+  type Priority,
+} from "./priority";
+import type { DaySort } from "./use-day-sort";
 
 export const STATUSES = ["a_fazer", "em_andamento", "pausado", "feito"] as const;
 export type ActivityStatus = (typeof STATUSES)[number];
@@ -50,6 +57,8 @@ export type Activity = {
   startTime?: string | null;
   endTime?: string | null;
   status: ActivityStatus;
+  priority: Priority;
+  category?: string | null;
   isFeatured: boolean;
   order: number;
   color?: TaskColor | null;
@@ -74,6 +83,8 @@ export type ActivityInput = Pick<Activity, "title" | "date"> &
       | "startTime"
       | "endTime"
       | "status"
+      | "priority"
+      | "category"
       | "isFeatured"
       | "remindAt"
       | "googleEventId"
@@ -124,6 +135,8 @@ function fromDoc(id: string, data: DocumentData): Activity {
     startTime: normalizeTime(data.startTime),
     endTime: normalizeTime(data.endTime),
     status: STATUSES.includes(data.status) ? data.status : "a_fazer",
+    priority: normalizePriority(data.priority),
+    category: normalizeCategory(data.category),
     isFeatured: Boolean(data.isFeatured),
     order: typeof data.order === "number" ? data.order : 0,
     color: isTaskColor(data.color) ? (taskColorHex(data.color) ?? data.color) : null,
@@ -159,8 +172,36 @@ export function activityErrorMessage(
   return fallback;
 }
 
-export function sortActivities(list: Activity[]): Activity[] {
-  return [...list].sort((a, b) => a.order - b.order || a.createdAt - b.createdAt);
+/** Compara apenas precedência de prioridade e horário (usado também para validar arraste no Kanban). */
+export function comparePriorityAndTime(
+  a: Pick<Activity, "priority" | "startTime">,
+  b: Pick<Activity, "priority" | "startTime">,
+): number {
+  const priDiff = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+  if (priDiff !== 0) return priDiff;
+  if (a.startTime && b.startTime) {
+    const timeDiff = a.startTime.localeCompare(b.startTime);
+    if (timeDiff !== 0) return timeDiff;
+  } else if (a.startTime) {
+    return -1;
+  } else if (b.startTime) {
+    return 1;
+  }
+  return 0;
+}
+
+export function compareActivitiesManual(a: Activity, b: Activity): number {
+  return a.order - b.order || a.createdAt - b.createdAt;
+}
+
+export function compareActivitiesByPriority(a: Activity, b: Activity): number {
+  return comparePriorityAndTime(a, b) || compareActivitiesManual(a, b);
+}
+
+export function sortActivities(list: Activity[], mode: DaySort = "priority"): Activity[] {
+  return [...list].sort(
+    mode === "manual" ? compareActivitiesManual : compareActivitiesByPriority,
+  );
 }
 
 export function groupByDate(
@@ -334,7 +375,10 @@ export function useInProgressActivities(uid: string | undefined) {
             .map((d) => fromDoc(d.id, d.data()))
             .sort(
               (a, b) =>
-                a.date.localeCompare(b.date) || a.order - b.order || a.createdAt - b.createdAt,
+                PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] ||
+                a.date.localeCompare(b.date) ||
+                comparePriorityAndTime(a, b) ||
+                compareActivitiesManual(a, b),
             );
           setState({ uid, activities: items, error: null });
         },
@@ -437,6 +481,8 @@ export async function createActivity(uid: string, input: ActivityInput, order: n
     startTime: normalizeTime(input.startTime),
     endTime: normalizeTime(input.endTime),
     status: input.status ?? "a_fazer",
+    priority: normalizePriority(input.priority),
+    category: normalizeCategory(input.category),
     isFeatured: Boolean(input.isFeatured),
     order: Number.isFinite(order) ? order : now,
     color: input.color ? (taskColorHex(input.color) ?? input.color) : null,
@@ -509,6 +555,8 @@ export async function createRecurringActivities(
       startTime,
       endTime,
       status: input.status ?? "a_fazer",
+      priority: normalizePriority(input.priority),
+      category: normalizeCategory(input.category),
       isFeatured: Boolean(input.isFeatured),
       order: Number.isFinite(baseOrder) ? baseOrder + idx : now + idx,
       color: input.color ? (taskColorHex(input.color) ?? input.color) : null,
@@ -560,6 +608,8 @@ export async function createActivitiesBatch(uid: string, inputs: ActivityInput[]
       startTime: normalizeTime(input.startTime),
       endTime: normalizeTime(input.endTime),
       status: input.status ?? "a_fazer",
+      priority: normalizePriority(input.priority),
+      category: normalizeCategory(input.category),
       isFeatured: Boolean(input.isFeatured),
       order: now + idx,
       color: input.color ? (taskColorHex(input.color) ?? input.color) : null,
@@ -626,6 +676,8 @@ export async function updateActivity(
     startTime: normalizeTime(raw.startTime),
     endTime: normalizeTime(raw.endTime),
     status: raw.status,
+    priority: normalizePriority(raw.priority),
+    category: normalizeCategory(raw.category),
     isFeatured: Boolean(raw.isFeatured),
     order: typeof raw.order === "number" ? raw.order : 0,
     color: raw.color ? (taskColorHex(raw.color) ?? raw.color) : null,
@@ -670,6 +722,8 @@ export async function restoreActivity(uid: string, activity: Activity) {
     startTime: normalizeTime(raw.startTime),
     endTime: normalizeTime(raw.endTime),
     color: raw.color ?? null,
+    priority: normalizePriority(raw.priority),
+    category: normalizeCategory(raw.category),
     googleEventId: raw.googleEventId ?? null,
     remindAt: raw.remindAt ?? null,
     recurrenceGroupId: raw.recurrenceGroupId ?? null,

@@ -1,7 +1,7 @@
 "use client";
 
 import { arrayRemove, arrayUnion, doc, onSnapshot, setDoc } from "firebase/firestore";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   areDefaultPostItPresets,
   areDefaultPresets,
@@ -10,6 +10,14 @@ import {
   normalizeColorPresets,
 } from "./colors";
 import { db } from "./firebase";
+import {
+  isDefaultCategory,
+  MAX_CUSTOM_CATEGORIES,
+  mergeCategoryOptions,
+  normalizeCategory,
+  normalizeCustomCategories,
+  sameCategory,
+} from "./priority";
 import { isThemeId, type ThemeId } from "./themes";
 
 export type UserSettings = {
@@ -20,6 +28,7 @@ export type UserSettings = {
   theme?: ThemeId;
   colorPresets?: string[];
   postItColorPresets?: string[];
+  customCategories?: string[];
 };
 
 const DEFAULTS: UserSettings = {
@@ -43,9 +52,17 @@ export function useSettings(uid: string | undefined) {
       const theme = isThemeId(data.theme) ? data.theme : undefined;
       const colorPresets = normalizeColorPresets(data.colorPresets);
       const postItColorPresets = normalizeColorPresets(data.postItColorPresets);
+      const customCategories = normalizeCustomCategories(data.customCategories);
       setState({
         uid,
-        settings: { ...DEFAULTS, ...data, theme, colorPresets, postItColorPresets },
+        settings: {
+          ...DEFAULTS,
+          ...data,
+          theme,
+          colorPresets,
+          postItColorPresets,
+          customCategories,
+        },
       });
     });
   }, [uid]);
@@ -104,6 +121,57 @@ export function usePostItColorPresets(uid: string | undefined) {
   }, [uid]);
 
   return { presets, isCustom, savePresets, resetPresets, canSave: Boolean(uid) };
+}
+
+/**
+ * Categorias opcionais compartilhadas entre Atividades e Post-its.
+ * Sugestões padrão + categorias personalizadas salvas na conta do usuário.
+ */
+export function useCategoryPresets(uid: string | undefined) {
+  const { settings } = useSettings(uid);
+  const customCategories = useMemo(
+    () => settings.customCategories ?? [],
+    [settings.customCategories],
+  );
+  const categories = useMemo(
+    () => mergeCategoryOptions(customCategories),
+    [customCategories],
+  );
+
+  const addCategory = useCallback(
+    async (raw: string): Promise<string | null> => {
+      const normalized = normalizeCategory(raw);
+      if (!normalized) return null;
+      const existing = categories.find((c) => sameCategory(c, normalized));
+      if (existing) return existing;
+      if (!uid || isDefaultCategory(normalized)) return normalized;
+      if (customCategories.length >= MAX_CUSTOM_CATEGORIES) {
+        return normalized;
+      }
+      const next = normalizeCustomCategories([...customCategories, normalized]);
+      await updateSettings(uid, { customCategories: next });
+      return normalized;
+    },
+    [uid, categories, customCategories],
+  );
+
+  const removeCategory = useCallback(
+    async (name: string) => {
+      if (!uid) return;
+      const next = customCategories.filter((c) => !sameCategory(c, name));
+      await updateSettings(uid, { customCategories: next });
+    },
+    [uid, customCategories],
+  );
+
+  return {
+    categories,
+    customCategories,
+    addCategory,
+    removeCategory,
+    canSave: Boolean(uid),
+    atLimit: customCategories.length >= MAX_CUSTOM_CATEGORIES,
+  };
 }
 
 export async function addFcmToken(uid: string, token: string) {

@@ -27,6 +27,7 @@ import {
 import { toast } from "sonner";
 import {
   activityErrorMessage,
+  comparePriorityAndTime,
   moveActivity,
   orderBetween,
   renumberActivities,
@@ -36,6 +37,7 @@ import {
   type ActivityStatus,
 } from "@/lib/activities";
 import { CardMouseSensor, CardTouchSensor, HandleKeyboardSensor } from "@/lib/dnd-sensors";
+import type { DaySort } from "@/lib/use-day-sort";
 import { usePrefersReducedMotion } from "@/lib/use-reduced-motion";
 import { StatusIcon } from "@/components/ui/status-icon";
 import type { CompletedHandler } from "./activity-item";
@@ -45,8 +47,10 @@ type Columns = Record<ActivityStatus, string[]>;
 
 type Props = {
   uid: string;
-  /** Atividades do dia já ordenadas por `order`. */
+  /** Atividades do dia já ordenadas segundo `sortMode`. */
   activities: Activity[];
+  sortMode: DaySort;
+  onChangeSortMode: (mode: DaySort) => void;
   calendarEnabled: boolean;
   onToggleFeatured: (activity: Activity) => void;
   onPushToCalendar: (activity: Activity) => void;
@@ -82,6 +86,8 @@ function columnOf(cols: Columns, id: UniqueIdentifier): ActivityStatus | undefin
 export function DayBoard({
   uid,
   activities,
+  sortMode,
+  onChangeSortMode,
   calendarEnabled,
   onToggleFeatured,
   onPushToCalendar,
@@ -185,12 +191,54 @@ export function DayBoard({
       return;
     }
 
-    setDraft(finalCols);
-    const prev = byId.get(items[index - 1] ?? "")?.order;
-    const next = byId.get(items[index + 1] ?? "")?.order;
+    const prevActivity = byId.get(items[index - 1] ?? "");
+    const nextActivity = byId.get(items[index + 1] ?? "");
+
+    // No modo automático por prioridade, reordenar dentro da mesma coluna só é válido
+    // entre itens da mesma faixa de prioridade e horário; fora disso, explica e oferece modo Manual.
+    if (sortMode === "priority" && to === activity.status) {
+      const violatesPrev =
+        prevActivity !== undefined && comparePriorityAndTime(prevActivity, activity) > 0;
+      const violatesNext =
+        nextActivity !== undefined && comparePriorityAndTime(activity, nextActivity) > 0;
+      if (violatesPrev || violatesNext) {
+        setDraft(null);
+        toast.info("Ordem automática por prioridade ativa.", {
+          description: "Mude a prioridade do card ou alterne para o modo Manual.",
+          action: {
+            label: "Modo manual",
+            onClick: () => onChangeSortMode("manual"),
+          },
+        });
+        return;
+      }
+    }
+
+    // No modo prioridade, ao mudar de coluna ou desempatar na mesma faixa, considera apenas
+    // vizinhos da mesma faixa (prioridade + horário) para calcular o novo `order`.
+    let orderPrev: number | undefined;
+    let orderNext: number | undefined;
+    let renumberList = items;
+
+    if (sortMode === "priority") {
+      const sameTier = items.filter((itemId) => {
+        if (itemId === id) return true;
+        const other = byId.get(itemId);
+        return other ? comparePriorityAndTime(other, activity) === 0 : false;
+      });
+      const tierIndex = sameTier.indexOf(id);
+      orderPrev = byId.get(sameTier[tierIndex - 1] ?? "")?.order;
+      orderNext = byId.get(sameTier[tierIndex + 1] ?? "")?.order;
+      renumberList = sameTier;
+    } else {
+      orderPrev = prevActivity?.order;
+      orderNext = nextActivity?.order;
+    }
+
+    setDraft(sortMode === "priority" && to !== activity.status ? null : finalCols);
     const rect = active.rect.current.translated;
-    // Vizinhos com a mesma ordem (dados antigos) não deixam espaço: renumera a coluna inteira.
-    const noGap = prev !== undefined && next !== undefined && !(next - prev > 1e-9);
+    // Vizinhos com a mesma ordem (dados antigos) não deixam espaço: renumera a faixa/coluna.
+    const noGap = orderPrev !== undefined && orderNext !== undefined && !(orderNext - orderPrev > 1e-9);
 
     // Comemoração imediata (UI otimista); a escrita local do Firestore já reflete o novo estado.
     if (to === "feito" && activity.status !== "feito") {
@@ -202,16 +250,19 @@ export function DayBoard({
 
     try {
       if (noGap) {
-        const start = Math.min(...items.map((x) => byId.get(x)?.order ?? 0));
+        const start = Math.min(...renumberList.map((x) => byId.get(x)?.order ?? 0));
+        const targetIndex = renumberList.indexOf(id);
         await Promise.all([
           renumberActivities(
             uid,
-            items.filter((x) => x !== id).map((x) => ({ id: x, order: start + items.indexOf(x) })),
+            renumberList
+              .filter((x) => x !== id)
+              .map((x) => ({ id: x, order: start + renumberList.indexOf(x) })),
           ),
-          moveActivity(uid, activity, { status: to, order: start + index }),
+          moveActivity(uid, activity, { status: to, order: start + targetIndex }),
         ]);
       } else {
-        await moveActivity(uid, activity, { status: to, order: orderBetween(prev, next) });
+        await moveActivity(uid, activity, { status: to, order: orderBetween(orderPrev, orderNext) });
       }
     } catch (err) {
       setDraft(null);

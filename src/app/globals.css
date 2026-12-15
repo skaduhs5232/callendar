@@ -1037,3 +1037,33 @@ body.is-dragging * {
     opacity: 0;
   }
 }
+
+/* ===================== Mapas Mentais ===================== */
+.mindmap-grid-bg {
+  background-color: var(--color-paper);
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--color-soil) 22%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 22px 22px;
+}
+
+.mindmap-node-wrap {
+  transition:
+    left 220ms var(--ease-out),
+    top 220ms var(--ease-out);
+}
+
+.mindmap-edge {
+  transition:
+    stroke-opacity 180ms var(--ease-out),
+    stroke-width 180ms var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mindmap-node-wrap,
+  .mindmap-edge {
+    transition: none;
+  }
+}

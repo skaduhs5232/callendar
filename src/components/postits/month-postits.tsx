@@ -282,15 +282,15 @@ export function PostItFloatingLayer({
 
   if (!metrics.ready || !layout.hydrated || postits.length === 0) return null;
 
-  // Post-its sem posição salva no navegador aparecem empilhados no espaço indicado (mais recente no topo).
+  // Post-its sem posição salva aparecem empilhados no espaço indicado (mais prioritário/recente no topo).
   const unpositionedIds = postits
     .filter((p) => !(p.id in layout.positions))
     .map((p) => p.id);
 
-  // Ordem de empilhamento base: mais antigos abaixo, mais recentes acima; zOrder do navegador sobrepõe.
-  const chronologicalAsc = [...postits].reverse();
+  // Ordem de empilhamento base: menos prioritários/antigos abaixo, mais prioritários/recentes acima; zOrder sobrepõe.
+  const stackAsc = [...postits].reverse();
   const baseRank = new Map<string, number>();
-  chronologicalAsc.forEach((p, idx) => baseRank.set(p.id, idx + 1));
+  stackAsc.forEach((p, idx) => baseRank.set(p.id, idx + 1));
 
   const zIndexFor = (id: string) => {
     const orderIdx = layout.zOrder.indexOf(id);

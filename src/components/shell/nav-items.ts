@@ -6,6 +6,7 @@ import {
   CalendarDays,
   CalendarRange,
   GraduationCap,
+  Network,
   PawPrint,
   PlayCircle,
   Settings,
@@ -81,6 +82,7 @@ export function useNavModel(): NavModel {
   const isMonth = pathname.startsWith("/month");
   const isYear = pathname.startsWith("/year");
   const isPostIts = pathname.startsWith("/postits");
+  const isMindMaps = pathname.startsWith("/mapas-mentais");
   const isCourses = pathname.startsWith("/cadeiras");
   const isPet = pathname.startsWith("/pet");
   const isSettings = pathname.startsWith("/settings");
@@ -146,6 +148,15 @@ export function useNavModel(): NavModel {
     active: isPostIts,
   };
 
+  const mindMapsItem: NavItem = {
+    id: "mapas-mentais",
+    href: "/mapas-mentais",
+    label: "Mapas mentais",
+    shortLabel: "Mapas",
+    icon: Network,
+    active: isMindMaps,
+  };
+
   const coursesItem: NavItem = {
     id: "cadeiras",
     href: "/cadeiras",
@@ -190,7 +201,7 @@ export function useNavModel(): NavModel {
     {
       id: "organizacao",
       title: "Organização",
-      items: [postItsItem, coursesItem],
+      items: [postItsItem, mindMapsItem, coursesItem],
     },
     {
       id: "companheiro",

@@ -37,6 +37,22 @@ Contraste mínimo garantido >= 4.5:1 para texto normal e >= 3:1 para elementos g
 | `pausado` | duas barras `soil` | Pausado |
 | `feito` | círculo `sceptre` com check animado + confete | Feito |
 
+## Prioridades & Categorias (Atividades e Post-its)
+| Prioridade | Ícone (Lucide) | Superfície Card | Superfície Post-it |
+| --- | --- | --- | --- |
+| `urgente` | `Flame` | `border-danger/35 bg-danger/12 text-danger` | `#B91C1C` com texto `#FFFFFF` (contraste 6.47:1) |
+| `importante` | `Flag` | `border-accent/40 bg-accent/14 text-ink` + ícone `accent` | `#B45309` com texto `#FFFFFF` (contraste 5.02:1) |
+| `normal` | `Minus` | Oculto nos cards/post-its (exibido apenas em seletores/filtros) | Oculto |
+| `baixa` | `ArrowDown` | `border-soil/25 bg-soil/10 text-soil` | `var(--postit-ink)` em 12% de tinta |
+
+- **Categorias opcionais:** 1 categoria por atividade ou post-it (sugestões iniciais `Pessoal`, `Estudos`, `Trabalho`, `Ideia` + personalizadas salvas em `users/{uid}.settings.customCategories`), exibida com ícone `Tag` + rótulo.
+- **Ordenação do Kanban e do Dia:** padrão automático (`Prioridade` → horário `startTime` mais cedo → `order` manual → `createdAt`), com alternador discreto `Prioridade / Manual` persistido em `localStorage`.
+
+## Mapas Mentais (`/mapas-mentais`)
+- **Canvas estilo NotebookLM:** árvore hierárquica com curvas Bézier (ou ortogonais), fundo pontilhado `.mindmap-grid-bg`, zoom ancorado ao cursor, pan 1:1 e pílulas de recolher/expandir com contagem de nós ocultos (`+N`).
+- **Estilos de nó:** `variant` (`filled`, `soft`, `outline`) + `shape` (`pill`, `rounded`, `card`, `underline`) + 6 paletas harmônicas (`auto`, `editorial`, `ocean`, `forest`, `sunset`, `berry`) + catálogo fechado de 24 ícones Lucide e contraste automático por luminância (`relativeLuminance`).
+- **Contrato JSON v1 (IA agnóstica):** árvore recursiva (`schemaVersion: 1`, `root`, `children[]`) acompanhada de gerador de prompt copiável (`mindmap-prompt.ts`) e validador/normalizador tolerante (`parseMindMapJson`).
+
 ## Motion & Micro-interações
 - `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)` para entradas e feedback
 - `--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)` para transições em tela

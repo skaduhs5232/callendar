@@ -14,6 +14,7 @@ import {
   Search,
   Sparkles,
   Sun,
+  Tag,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -41,6 +42,13 @@ import {
   formatTimeRange,
   type DateKey,
 } from "@/lib/dates";
+import {
+  DEFAULT_PRIORITY,
+  PRIORITIES,
+  PRIORITY_LABEL,
+  sameCategory,
+  type Priority,
+} from "@/lib/priority";
 import { useSettings } from "@/lib/settings";
 import { useSelectedDay } from "@/lib/use-selected-day";
 import { useToday } from "@/lib/use-today";
@@ -50,6 +58,8 @@ import { centerOf } from "@/components/day/activity-item";
 import { DayPanel } from "@/components/day/day-panel";
 import { Button } from "@/components/ui/button";
 import { HamsterLoader } from "@/components/ui/hamster-loader";
+import { CategoryBadge, PriorityBadge, PriorityIcon } from "@/components/ui/priority-badge";
+import { PriorityCategoryPopover } from "@/components/ui/priority-category-picker";
 import { StatusIcon } from "@/components/ui/status-icon";
 import { StatusSelect } from "@/components/ui/status-select";
 
@@ -68,6 +78,8 @@ function InProgressView({ user }: { user: User }) {
 
   const [query, setQuery] = useState("");
   const [courseFilter, setCourseFilter] = useState<string>("all");
+  const [priorityFilter, setPriorityFilter] = useState<"all" | Priority>("all");
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [busy, setBusy] = useState(false);
 
   const activeCourses = useMemo(() => {
@@ -77,23 +89,52 @@ function InProgressView({ user }: { user: User }) {
       .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
   }, [activities, courses]);
 
+  const activePriorities = useMemo(() => {
+    const used = new Set(activities.map((a) => a.priority));
+    const hasNonNormal = activities.some((a) => a.priority !== DEFAULT_PRIORITY);
+    return hasNonNormal ? PRIORITIES.filter((p) => used.has(p)) : [];
+  }, [activities]);
+
+  const activeCategories = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const a of activities) {
+      if (!a.category) continue;
+      const key = a.category.toLocaleLowerCase("pt-BR");
+      if (!seen.has(key)) seen.set(key, a.category);
+    }
+    return Array.from(seen.values()).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }, [activities]);
+
   const effectiveCourseFilter =
     courseFilter === "all" || activeCourses.some((c) => c.id === courseFilter)
       ? courseFilter
+      : "all";
+  const effectivePriorityFilter =
+    priorityFilter === "all" || activePriorities.includes(priorityFilter)
+      ? priorityFilter
+      : "all";
+  const effectiveCategoryFilter =
+    categoryFilter === "all" || activeCategories.some((c) => sameCategory(c, categoryFilter))
+      ? categoryFilter
       : "all";
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return activities.filter((a) => {
       if (effectiveCourseFilter !== "all" && a.courseId !== effectiveCourseFilter) return false;
+      if (effectivePriorityFilter !== "all" && a.priority !== effectivePriorityFilter) return false;
+      if (effectiveCategoryFilter !== "all" && !sameCategory(a.category, effectiveCategoryFilter)) {
+        return false;
+      }
       if (q) {
         const inTitle = a.title.toLowerCase().includes(q);
         const inNotes = a.notes?.toLowerCase().includes(q) ?? false;
-        if (!inTitle && !inNotes) return false;
+        const inCat = a.category?.toLowerCase().includes(q) ?? false;
+        if (!inTitle && !inNotes && !inCat) return false;
       }
       return true;
     });
-  }, [activities, effectiveCourseFilter, query]);
+  }, [activities, effectiveCourseFilter, effectivePriorityFilter, effectiveCategoryFilter, query]);
 
   const groups = useMemo(() => {
     const past: Activity[] = [];
@@ -177,7 +218,22 @@ function InProgressView({ user }: { user: User }) {
     }
   }
 
-  const hasFilters = query.trim().length > 0 || effectiveCourseFilter !== "all";
+  async function handlePriorityCategoryChange(
+    activity: Activity,
+    patch: { priority?: Priority; category?: string | null },
+  ) {
+    try {
+      await updateActivity(user.uid, activity, patch);
+    } catch (err) {
+      toast.error(activityErrorMessage(err, "Não foi possível atualizar prioridade ou categoria."));
+    }
+  }
+
+  const hasFilters =
+    query.trim().length > 0 ||
+    effectiveCourseFilter !== "all" ||
+    effectivePriorityFilter !== "all" ||
+    effectiveCategoryFilter !== "all";
   const currentYear = Number(today.slice(0, 4));
   const currentMonth = Number(today.slice(5, 7));
 
@@ -318,6 +374,60 @@ function InProgressView({ user }: { user: User }) {
               })}
             </div>
           )}
+
+          {(activePriorities.length > 0 || activeCategories.length > 0) && (
+            <div className="flex w-full flex-wrap items-center gap-1.5">
+              {activePriorities.map((p) => {
+                const active = effectivePriorityFilter === p;
+                return (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setPriorityFilter(active ? "all" : p)}
+                    aria-pressed={active}
+                    className={`pressable inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors duration-150 ${
+                      active
+                        ? "border-sceptre bg-sceptre text-on-sceptre"
+                        : "border-soil/20 bg-surface/80 text-soil hover-fine:border-soil/40 hover-fine:text-ink"
+                    }`}
+                  >
+                    <PriorityIcon
+                      priority={p}
+                      className={`size-3 shrink-0 ${
+                        active
+                          ? ""
+                          : p === "urgente"
+                            ? "text-danger"
+                            : p === "importante"
+                              ? "text-accent"
+                              : ""
+                      }`}
+                    />
+                    {PRIORITY_LABEL[p]}
+                  </button>
+                );
+              })}
+              {activeCategories.map((cat) => {
+                const active = sameCategory(effectiveCategoryFilter, cat);
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setCategoryFilter(active ? "all" : cat)}
+                    aria-pressed={active}
+                    className={`pressable inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors duration-150 ${
+                      active
+                        ? "border-sceptre bg-cerulean/75 text-ink"
+                        : "border-soil/20 bg-surface/80 text-soil hover-fine:border-soil/40 hover-fine:text-ink"
+                    }`}
+                  >
+                    <Tag className="size-3 shrink-0 text-sceptre" aria-hidden="true" />
+                    {cat}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
@@ -365,6 +475,8 @@ function InProgressView({ user }: { user: User }) {
               onClick={() => {
                 setQuery("");
                 setCourseFilter("all");
+                setPriorityFilter("all");
+                setCategoryFilter("all");
               }}
             >
               Limpar filtros
@@ -385,6 +497,7 @@ function InProgressView({ user }: { user: User }) {
               items={groups.past}
               busy={busy}
               onStatusChange={handleStatusChange}
+              onPriorityCategoryChange={handlePriorityCategoryChange}
               onBringToToday={(item) => handleBringToToday([item])}
               onOpenDay={setDay}
             />
@@ -402,6 +515,7 @@ function InProgressView({ user }: { user: User }) {
               items={groups.current}
               busy={busy}
               onStatusChange={handleStatusChange}
+              onPriorityCategoryChange={handlePriorityCategoryChange}
               onBringToToday={(item) => handleBringToToday([item])}
               onOpenDay={setDay}
             />
@@ -419,6 +533,7 @@ function InProgressView({ user }: { user: User }) {
               items={groups.upcoming}
               busy={busy}
               onStatusChange={handleStatusChange}
+              onPriorityCategoryChange={handlePriorityCategoryChange}
               onBringToToday={(item) => handleBringToToday([item])}
               onOpenDay={setDay}
             />
@@ -442,6 +557,7 @@ function ActivityGroup({
   items,
   busy,
   onStatusChange,
+  onPriorityCategoryChange,
   onBringToToday,
   onOpenDay,
 }: {
@@ -458,6 +574,10 @@ function ActivityGroup({
     activity: Activity,
     next: ActivityStatus,
     origin?: { x: number; y: number },
+  ) => void;
+  onPriorityCategoryChange: (
+    activity: Activity,
+    patch: { priority?: Priority; category?: string | null },
   ) => void;
   onBringToToday: (activity: Activity) => void;
   onOpenDay: (day: DateKey) => void;
@@ -488,6 +608,7 @@ function ActivityGroup({
             busy={busy}
             isOtherDay={activity.date !== today && activityEnd(activity) !== today}
             onStatusChange={onStatusChange}
+            onPriorityCategoryChange={onPriorityCategoryChange}
             onBringToToday={onBringToToday}
             onOpenDay={onOpenDay}
           />
@@ -504,6 +625,7 @@ function InProgressRow({
   busy,
   isOtherDay,
   onStatusChange,
+  onPriorityCategoryChange,
   onBringToToday,
   onOpenDay,
 }: {
@@ -517,6 +639,10 @@ function InProgressRow({
     next: ActivityStatus,
     origin?: { x: number; y: number },
   ) => void;
+  onPriorityCategoryChange: (
+    activity: Activity,
+    patch: { priority?: Priority; category?: string | null },
+  ) => void;
   onBringToToday: (activity: Activity) => void;
   onOpenDay: (day: DateKey) => void;
 }) {
@@ -524,6 +650,7 @@ function InProgressRow({
   const end = activityEnd(activity);
   const isSpan = end > activity.date;
   const time = formatTimeRange(activity.startTime, activity.endTime);
+  const hasTagMeta = activity.priority !== DEFAULT_PRIORITY || Boolean(activity.category);
 
   let dateLabel: string;
   if (end < today) {
@@ -579,6 +706,35 @@ function InProgressRow({
                 Destaque
               </span>
             )}
+            <PriorityCategoryPopover
+              uid={uid}
+              priority={activity.priority}
+              category={activity.category ?? null}
+              onChange={(patch) => onPriorityCategoryChange(activity, patch)}
+              ariaLabel={
+                hasTagMeta
+                  ? `Prioridade ${PRIORITY_LABEL[activity.priority]}${activity.category ? `, categoria ${activity.category}` : ""}. Alterar`
+                  : "Definir prioridade ou categoria"
+              }
+              title={hasTagMeta ? "Alterar prioridade ou categoria" : "Prioridade / categoria"}
+              triggerClassName={
+                hasTagMeta
+                  ? "pressable inline-flex max-w-full cursor-pointer flex-wrap items-center gap-1 rounded-full transition-opacity duration-150 hover-fine:opacity-85"
+                  : "pressable inline-flex h-5 cursor-pointer items-center gap-1 rounded-full border border-dashed border-soil/25 px-1.5 text-[10.5px] font-medium text-soil/75 transition-colors duration-150 hover-fine:border-sceptre/45 hover-fine:text-ink"
+              }
+            >
+              {hasTagMeta ? (
+                <>
+                  <PriorityBadge priority={activity.priority} />
+                  <CategoryBadge category={activity.category} />
+                </>
+              ) : (
+                <>
+                  <Tag className="size-2.5 shrink-0" aria-hidden="true" />
+                  <span>Prioridade</span>
+                </>
+              )}
+            </PriorityCategoryPopover>
           </div>
 
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-soil tabular-nums">

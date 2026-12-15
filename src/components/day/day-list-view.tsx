@@ -1,11 +1,13 @@
 "use client";
 
 import {
+  comparePriorityAndTime,
   STATUS_LABEL,
   STATUSES,
   type Activity,
   type ActivityStatus,
 } from "@/lib/activities";
+import type { DaySort } from "@/lib/use-day-sort";
 import { ActivityItem, type CompletedHandler } from "./activity-item";
 
 export type ListFilter = "todas" | ActivityStatus;
@@ -13,6 +15,7 @@ export type ListFilter = "todas" | ActivityStatus;
 type Props = {
   uid: string;
   activities: Activity[];
+  sortMode: DaySort;
   counts: Record<ActivityStatus, number>;
   filter: ListFilter;
   onFilterChange: (filter: ListFilter) => void;
@@ -27,6 +30,7 @@ type Props = {
 export function DayListView({
   uid,
   activities,
+  sortMode,
   counts,
   filter,
   onFilterChange,
@@ -79,13 +83,21 @@ export function DayListView({
         <ul className="space-y-2.5">
           {visible.map((activity) => {
             const index = activities.indexOf(activity);
+            const prev = activities[index - 1];
+            const next = activities[index + 1];
+            const canMoveUp =
+              Boolean(prev) &&
+              (sortMode === "manual" || comparePriorityAndTime(prev!, activity) === 0);
+            const canMoveDown =
+              Boolean(next) &&
+              (sortMode === "manual" || comparePriorityAndTime(activity, next!) === 0);
             return (
               <ActivityItem
                 key={activity.id}
                 uid={uid}
                 activity={activity}
-                canMoveUp={index > 0}
-                canMoveDown={index < activities.length - 1}
+                canMoveUp={canMoveUp}
+                canMoveDown={canMoveDown}
                 calendarEnabled={calendarEnabled}
                 onToggleFeatured={onToggleFeatured}
                 onMove={onMove}

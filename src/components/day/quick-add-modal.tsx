@@ -12,6 +12,7 @@ import {
 } from "@/lib/activities";
 import type { TaskColor } from "@/lib/colors";
 import { combineDateAndTimeLocal, type DateKey } from "@/lib/dates";
+import { DEFAULT_PRIORITY, type Priority } from "@/lib/priority";
 import { defaultRecurrenceConfig, type RecurrenceConfig } from "@/lib/recurrence";
 import { openTemplateDialog } from "@/lib/template-dialog-store";
 import { dispatchSelectDay } from "@/lib/use-selected-day";
@@ -19,6 +20,7 @@ import { CourseSelect } from "@/components/courses/course-select";
 import { Button } from "@/components/ui/button";
 import { ColorPicker } from "@/components/ui/color-picker";
 import { NotesEditor } from "@/components/ui/notes-editor";
+import { PriorityCategoryFields } from "@/components/ui/priority-category-picker";
 import { RecurrencePicker } from "@/components/ui/recurrence-picker";
 import {
   ScheduleFields,
@@ -46,6 +48,8 @@ export function QuickAddModal({ open, user, initialDay, onClose }: Props) {
   const [scheduleError, setScheduleError] = useState<string | null>(null);
   const [prevOpen, setPrevOpen] = useState(open);
   const [status, setStatus] = useState<ActivityStatus>("a_fazer");
+  const [priority, setPriority] = useState<Priority>(DEFAULT_PRIORITY);
+  const [category, setCategory] = useState<string | null>(null);
   const [color, setColor] = useState<TaskColor | null>(null);
   const [notes, setNotes] = useState("");
   const [remind, setRemind] = useState("");
@@ -65,6 +69,8 @@ export function QuickAddModal({ open, user, initialDay, onClose }: Props) {
       setTitleError(null);
       setColor(null);
       setCourseId(null);
+      setPriority(DEFAULT_PRIORITY);
+      setCategory(null);
       setRecurrence(defaultRecurrenceConfig(initialDay));
     }
   }
@@ -105,6 +111,8 @@ export function QuickAddModal({ open, user, initialDay, onClose }: Props) {
           title: cleanTitle,
           ...payload,
           status,
+          priority,
+          category,
           color,
           notes: notes.trim(),
           isFeatured,
@@ -132,6 +140,8 @@ export function QuickAddModal({ open, user, initialDay, onClose }: Props) {
       setNotes("");
       setRemind("");
       setStatus("a_fazer");
+      setPriority(DEFAULT_PRIORITY);
+      setCategory(null);
       setIsFeatured(false);
       setCourseId(null);
       setSchedule(emptySchedule(payload.date));
@@ -237,6 +247,14 @@ export function QuickAddModal({ open, user, initialDay, onClose }: Props) {
                   Destaque
                 </button>
               </div>
+
+              <PriorityCategoryFields
+                uid={user.uid}
+                priority={priority}
+                category={category}
+                onPriorityChange={setPriority}
+                onCategoryChange={setCategory}
+              />
 
               <CourseSelect
                 uid={user.uid}

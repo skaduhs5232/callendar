@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { addDays } from "date-fns";
 import {
+  ArrowUpDown,
   Bell,
   CalendarArrowDown,
   CalendarRange,
@@ -11,12 +12,15 @@ import {
   Clock,
   Columns3,
   ExternalLink,
+  Flame,
+  GripVertical,
   LayoutTemplate,
   Link2,
   List,
   Plus,
   SlidersHorizontal,
   Sparkles,
+  Tag,
   Trophy,
   X,
 } from "lucide-react";
@@ -24,6 +28,7 @@ import { toast } from "sonner";
 import type { User } from "firebase/auth";
 import {
   activityErrorMessage,
+  comparePriorityAndTime,
   createRecurringActivities,
   MAX_FEATURED_PER_DAY,
   setFeatured,
@@ -46,14 +51,21 @@ import {
   type DateKey,
 } from "@/lib/dates";
 import { extractNoteLinks } from "@/lib/notes-links";
+import { DEFAULT_PRIORITY, PRIORITY_LABEL, type Priority } from "@/lib/priority";
 import { defaultRecurrenceConfig, type RecurrenceConfig } from "@/lib/recurrence";
 import { useCalendarActions } from "@/lib/use-calendar-actions";
+import { useDaySort, type DaySort } from "@/lib/use-day-sort";
 import { useDayView, type DayView } from "@/lib/use-day-view";
 import type { UserSettings } from "@/lib/settings";
 import { Button } from "@/components/ui/button";
 import { ColorPicker } from "@/components/ui/color-picker";
 import { HamsterLoader } from "@/components/ui/hamster-loader";
 import { NotesEditor } from "@/components/ui/notes-editor";
+import { PriorityIcon } from "@/components/ui/priority-badge";
+import {
+  PriorityCategoryFields,
+  PriorityCategoryPopover,
+} from "@/components/ui/priority-category-picker";
 import { RecurrencePicker } from "@/components/ui/recurrence-picker";
 import {
   ScheduleFields,
@@ -182,9 +194,10 @@ export function DayPanel({ user, settings, day, onChangeDay }: Props) {
 
 function DayContent({ user, settings, day, onChangeDay }: Props & { day: DateKey }) {
   const { activities, loading } = useActivitiesInRange(user.uid, day, day);
-  const sorted = useMemo(() => sortActivities(activities), [activities]);
-  const featured = useMemo(() => sorted.filter((a) => a.isFeatured), [sorted]);
   const [view, setView] = useDayView();
+  const [sortMode, setSortMode] = useDaySort();
+  const sorted = useMemo(() => sortActivities(activities, sortMode), [activities, sortMode]);
+  const featured = useMemo(() => sorted.filter((a) => a.isFeatured), [sorted]);
   const [filter, setFilter] = useState<ListFilter>("todas");
   const calendar = useCalendarActions(user, settings);
   const { weekday, day: longDay, year } = formatLongDay(day);
@@ -216,6 +229,12 @@ function DayContent({ user, settings, day, onChangeDay }: Props & { day: DateKey
     const index = sorted.findIndex((a) => a.id === activity.id);
     const other = sorted[index + direction];
     if (!other) return;
+    if (sortMode === "priority" && comparePriorityAndTime(activity, other) !== 0) {
+      toast.info("Ordem automática por prioridade ativa.", {
+        action: { label: "Modo manual", onClick: () => setSortMode("manual") },
+      });
+      return;
+    }
     try {
       await swapOrder(user.uid, activity, other);
     } catch (err) {
@@ -278,8 +297,11 @@ function DayContent({ user, settings, day, onChangeDay }: Props & { day: DateKey
             </Button>
           </div>
         </div>
-        <div className="mt-3">
-          <ViewToggle value={view} onChange={setView} />
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <ViewToggle value={view} onChange={setView} />
+          </div>
+          <SortToggle value={sortMode} onChange={setSortMode} />
         </div>
       </header>
 
@@ -326,6 +348,8 @@ function DayContent({ user, settings, day, onChangeDay }: Props & { day: DateKey
                 <DayBoard
                   uid={user.uid}
                   activities={sorted}
+                  sortMode={sortMode}
+                  onChangeSortMode={setSortMode}
                   calendarEnabled={calendar.enabled}
                   onToggleFeatured={onToggleFeatured}
                   onPushToCalendar={calendar.push}
@@ -335,6 +359,7 @@ function DayContent({ user, settings, day, onChangeDay }: Props & { day: DateKey
                 <DayListView
                   uid={user.uid}
                   activities={sorted}
+                  sortMode={sortMode}
                   counts={counts}
                   filter={filter}
                   onFilterChange={setFilter}
@@ -418,6 +443,61 @@ function ViewToggle({ value, onChange }: { value: DayView; onChange: (v: DayView
           >
             <Icon className="size-4" aria-hidden="true" />
             {label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+const SORT_OPTIONS: { value: DaySort; label: string; title: string; Icon: typeof Flame }[] = [
+  {
+    value: "priority",
+    label: "Prioridade",
+    title: "Ordenar automaticamente por prioridade e horário (o que precisa ser feito primeiro no topo)",
+    Icon: Flame,
+  },
+  {
+    value: "manual",
+    label: "Manual",
+    title: "Ordenar manualmente arrastando os cards na ordem que preferir",
+    Icon: GripVertical,
+  },
+];
+
+function SortToggle({ value, onChange }: { value: DaySort; onChange: (v: DaySort) => void }) {
+  return (
+    <div
+      role="group"
+      aria-label="Ordenação das atividades"
+      className="inline-flex shrink-0 items-center gap-0.5 rounded-lg border border-soil/25 bg-surface/80 p-0.5"
+    >
+      <span className="hidden items-center pl-2 pr-1 text-[11px] font-medium text-soil sm:inline-flex">
+        <ArrowUpDown className="mr-1 size-3 opacity-80" aria-hidden="true" />
+        Ordem
+      </span>
+      {SORT_OPTIONS.map(({ value: opt, label, title, Icon }) => {
+        const selected = value === opt;
+        return (
+          <button
+            key={opt}
+            type="button"
+            aria-pressed={selected}
+            title={title}
+            onClick={() => onChange(opt)}
+            className={`pressable inline-flex h-8 cursor-pointer items-center gap-1 rounded-md px-2.5 text-xs font-medium transition-colors duration-150 coarse:h-10 ${
+              selected
+                ? "bg-cerulean text-ink shadow-2xs ring-1 ring-sceptre/25"
+                : "text-soil hover-fine:text-ink"
+            }`}
+          >
+            <Icon
+              className={`size-3.5 shrink-0 ${
+                selected && opt === "priority" ? "text-accent" : "opacity-80"
+              }`}
+              aria-hidden="true"
+            />
+            <span>{label}</span>
           </button>
         );
       })}
@@ -536,6 +616,8 @@ function AddActivityForm({
   const [scheduleError, setScheduleError] = useState<string | null>(null);
   const [color, setColor] = useState<TaskColor | null>(null);
   const [courseId, setCourseId] = useState<string | null>(null);
+  const [priority, setPriority] = useState<Priority>(DEFAULT_PRIORITY);
+  const [category, setCategory] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
   const [remind, setRemind] = useState("");
   const [recurrence, setRecurrence] = useState<RecurrenceConfig>(() =>
@@ -543,7 +625,9 @@ function AddActivityForm({
   );
   const [adding, setAdding] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const hasPriorityOrCategory = priority !== DEFAULT_PRIORITY || Boolean(category);
   const hasExtraOptions = Boolean(
+    hasPriorityOrCategory ||
     courseId ||
     schedule.endDate ||
       schedule.startTime ||
@@ -578,6 +662,8 @@ function AddActivityForm({
           ...schedulePayload,
           color,
           courseId,
+          priority,
+          category,
           notes: notes.trim(),
           remindAt: remind ? new Date(remind).getTime() : null,
         },
@@ -585,6 +671,8 @@ function AddActivityForm({
         lastOrder + 1,
       );
       setCourseId(null);
+      setPriority(DEFAULT_PRIORITY);
+      setCategory(null);
       setTitle("");
       setTitleError(null);
       setScheduleError(null);
@@ -628,6 +716,47 @@ function AddActivityForm({
             titleError ? "border-danger" : "border-soil/30"
           }`}
         />
+        <PriorityCategoryPopover
+          uid={user.uid}
+          priority={priority}
+          category={category}
+          align="end"
+          onChange={(patch) => {
+            if (patch.priority !== undefined) setPriority(patch.priority);
+            if (patch.category !== undefined) setCategory(patch.category);
+          }}
+          ariaLabel={
+            hasPriorityOrCategory
+              ? `Prioridade ${PRIORITY_LABEL[priority]}${category ? `, categoria ${category}` : ""}`
+              : "Definir prioridade ou categoria da nova atividade"
+          }
+          title={
+            hasPriorityOrCategory
+              ? `${PRIORITY_LABEL[priority]}${category ? ` · ${category}` : ""}`
+              : "Prioridade e categoria"
+          }
+          triggerClassName={`pressable relative inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border transition-colors duration-150 ${
+            priority === "urgente"
+              ? "border-danger/55 bg-danger/12 text-danger"
+              : priority === "importante"
+                ? "border-accent/55 bg-accent/14 text-accent"
+                : hasPriorityOrCategory
+                  ? "border-sceptre bg-cerulean/75 text-sceptre"
+                  : "border-soil/30 bg-surface text-ink/80 hover-fine:border-soil/55 hover-fine:text-ink"
+          }`}
+        >
+          {priority !== DEFAULT_PRIORITY ? (
+            <PriorityIcon priority={priority} className="size-4" />
+          ) : (
+            <Tag className="size-4" aria-hidden="true" />
+          )}
+          {category && (
+            <span
+              className="absolute top-2 right-2 size-2 rounded-full bg-sceptre"
+              aria-hidden="true"
+            />
+          )}
+        </PriorityCategoryPopover>
         <button
           type="button"
           onClick={() => setShowOptions((v) => !v)}
@@ -677,6 +806,14 @@ function AddActivityForm({
                 <LayoutTemplate className="size-4 shrink-0" aria-hidden="true" />
                 Usar um modelo (prova, trabalho, rotina de estudos…)
               </button>
+
+              <PriorityCategoryFields
+                uid={user.uid}
+                priority={priority}
+                category={category}
+                onPriorityChange={setPriority}
+                onCategoryChange={setCategory}
+              />
 
               <ScheduleFields
                 idPrefix="new-activity"

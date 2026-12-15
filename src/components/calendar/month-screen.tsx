@@ -26,7 +26,9 @@ import { useCalendarActions } from "@/lib/use-calendar-actions";
 import { useSelectedDay } from "@/lib/use-selected-day";
 import { taskColorHex } from "@/lib/colors";
 import { memosByDate, useMemos, type Memo } from "@/lib/memos";
+import { PRIORITY_LABEL } from "@/lib/priority";
 import { Button } from "@/components/ui/button";
+import { PriorityIcon } from "@/components/ui/priority-badge";
 import { MemoIcon } from "@/components/memos/memo-icon";
 import { DayPanel } from "@/components/day/day-panel";
 import { PostItDock, PostItFloatingLayer, useMonthPostIts } from "@/components/postits/month-postits";
@@ -335,6 +337,9 @@ function DayCell({
               (item.isFeatured ? "var(--color-sceptre)" : "var(--color-accent)");
             const isSpan = Boolean(item.endDate && item.endDate > item.date);
             const timeLabel = formatTimeRange(item.startTime, item.endTime);
+            const isHighPriority =
+              item.priority === "urgente" || item.priority === "importante";
+            const priorityPrefix = isHighPriority ? `[${PRIORITY_LABEL[item.priority]}] ` : "";
 
             if (isSpan) {
               const isSpanStart = item.date === dateKey;
@@ -345,7 +350,7 @@ function DayCell({
               return (
                 <span
                   key={item.id}
-                  title={`${item.title} (${formatDateRange(item.date, item.endDate!)}${timeLabel ? ` · ${timeLabel}` : ""})`}
+                  title={`${priorityPrefix}${item.title} (${formatDateRange(item.date, item.endDate!)}${timeLabel ? ` · ${timeLabel}` : ""})`}
                   className={`min-w-0 items-center gap-1 py-0.5 ${
                     roundLeft ? "rounded-l-md pl-1.5" : "-ml-2 pl-2"
                   } ${roundRight ? "rounded-r-md pr-1.5" : "-mr-2 pr-2"} ${
@@ -356,6 +361,14 @@ function DayCell({
                     borderLeft: isSpanStart ? `2.5px solid ${itemColor}` : undefined,
                   }}
                 >
+                  {isHighPriority && item.status !== "feito" && (
+                    <PriorityIcon
+                      priority={item.priority}
+                      className={`size-2.5 shrink-0 ${
+                        item.priority === "urgente" ? "text-danger" : "text-accent"
+                      }`}
+                    />
+                  )}
                   {item.startTime && (
                     <span className="shrink-0 text-[10px] font-semibold tabular-nums text-soil">
                       {item.startTime}
@@ -379,14 +392,23 @@ function DayCell({
             return (
               <span
                 key={item.id}
-                title={timeLabel ? `${timeLabel} · ${item.title}` : item.title}
+                title={`${priorityPrefix}${timeLabel ? `${timeLabel} · ` : ""}${item.title}`}
                 className={`min-w-0 items-center gap-1.5 ${index >= 2 ? "hidden xl:flex" : "flex"}`}
               >
-                <span
-                  className="size-1.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: itemColor }}
-                  aria-hidden="true"
-                />
+                {isHighPriority && item.status !== "feito" ? (
+                  <PriorityIcon
+                    priority={item.priority}
+                    className={`size-2.5 shrink-0 ${
+                      item.priority === "urgente" ? "text-danger" : "text-accent"
+                    }`}
+                  />
+                ) : (
+                  <span
+                    className="size-1.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: itemColor }}
+                    aria-hidden="true"
+                  />
+                )}
                 {item.startTime && (
                   <span className="shrink-0 text-[10px] font-medium tabular-nums text-soil">
                     {item.startTime}

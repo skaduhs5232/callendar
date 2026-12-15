@@ -17,6 +17,12 @@ import {
   postItColorHex,
 } from "./colors";
 import { db } from "./firebase";
+import {
+  normalizeCategory,
+  normalizePriority,
+  PRIORITY_RANK,
+  type Priority,
+} from "./priority";
 
 /** Cor do post-it: qualquer hexadecimal `#RRGGBB` (mantém compatibilidade com nomes antigos). */
 export type PostItColor = string;
@@ -28,6 +34,8 @@ export type PostIt = {
   id: string;
   content: string;
   color: PostItColor;
+  priority: Priority;
+  category: string | null;
   createdAt: number;
   updatedAt: number;
 };
@@ -35,6 +43,8 @@ export type PostIt = {
 export type PostItInput = {
   content?: string;
   color?: PostItColor;
+  priority?: Priority;
+  category?: string | null;
 };
 
 export type PostItPosition = {
@@ -66,6 +76,8 @@ function fromDoc(id: string, data: DocumentData): PostIt {
     id,
     content: typeof data.content === "string" ? data.content : "",
     color: postItColorHex(typeof data.color === "string" ? data.color : null),
+    priority: normalizePriority(data.priority),
+    category: normalizeCategory(data.category),
     createdAt: typeof data.createdAt === "number" ? data.createdAt : 0,
     updatedAt: typeof data.updatedAt === "number" ? data.updatedAt : 0,
   };
@@ -74,6 +86,16 @@ function fromDoc(id: string, data: DocumentData): PostIt {
 /** Ordena do mais recente ao mais antigo. */
 export function sortPostItsNewestFirst(list: PostIt[]): PostIt[] {
   return [...list].sort((a, b) => b.createdAt - a.createdAt || b.updatedAt - a.updatedAt);
+}
+
+/** Ordena por prioridade (Urgente → Importante → Normal → Baixa) e mais recentes primeiro em cada faixa. */
+export function sortPostItsByPriority(list: PostIt[]): PostIt[] {
+  return [...list].sort(
+    (a, b) =>
+      PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] ||
+      b.createdAt - a.createdAt ||
+      b.updatedAt - a.updatedAt,
+  );
 }
 
 /* ------------------------------------------------------------- firestore */
@@ -103,7 +125,7 @@ export function usePostIts(uid: string | undefined) {
           attempt = 0;
           setState({
             uid,
-            postits: sortPostItsNewestFirst(snap.docs.map((d) => fromDoc(d.id, d.data()))),
+            postits: sortPostItsByPriority(snap.docs.map((d) => fromDoc(d.id, d.data()))),
             error: null,
           });
         },
@@ -149,6 +171,8 @@ export async function createPostIt(uid: string, input: PostItInput = {}): Promis
   const data = {
     content: (input.content ?? "").slice(0, POSTIT_MAX_LENGTH),
     color: postItColorHex(input.color),
+    priority: normalizePriority(input.priority),
+    category: normalizeCategory(input.category),
     createdAt: now,
     updatedAt: now,
   };
@@ -159,7 +183,7 @@ export async function createPostIt(uid: string, input: PostItInput = {}): Promis
 export async function updatePostIt(
   uid: string,
   id: string,
-  patch: Partial<Pick<PostIt, "content" | "color">>,
+  patch: Partial<Pick<PostIt, "content" | "color" | "priority" | "category">>,
 ) {
   const payload: Record<string, unknown> = { updatedAt: Date.now() };
   if (typeof patch.content === "string") {
@@ -167,6 +191,12 @@ export async function updatePostIt(
   }
   if (patch.color !== undefined && isPostItColor(patch.color)) {
     payload.color = postItColorHex(patch.color);
+  }
+  if (patch.priority !== undefined) {
+    payload.priority = normalizePriority(patch.priority);
+  }
+  if (patch.category !== undefined) {
+    payload.category = normalizeCategory(patch.category);
   }
   await updateDoc(postItDoc(uid, id), payload);
 }

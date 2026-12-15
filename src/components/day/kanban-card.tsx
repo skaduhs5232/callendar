@@ -12,10 +12,14 @@ import {
   Pencil,
   Repeat,
   Star,
+  Tag,
   Trash2,
 } from "lucide-react";
 import type { Activity } from "@/lib/activities";
 import { formatDateRange, formatReminder, formatTimeRange } from "@/lib/dates";
+import { DEFAULT_PRIORITY, PRIORITY_LABEL } from "@/lib/priority";
+import { CategoryBadge, PriorityBadge } from "@/components/ui/priority-badge";
+import { PriorityCategoryPopover } from "@/components/ui/priority-category-picker";
 import { RichNotes } from "@/components/ui/rich-notes";
 import { StatusSelect } from "@/components/ui/status-select";
 import { CourseTag } from "@/components/courses/course-tag";
@@ -109,7 +113,7 @@ function CardBody({
 }: Props & { handle: React.ReactNode; readOnly?: boolean }) {
   const [editing, setEditing] = useState(false);
   const editorId = useId();
-  const { accent, setStatus, remove, removeSeries } = useActivityActions(
+  const { accent, setStatus, setPriorityCategory, remove, removeSeries } = useActivityActions(
     uid,
     activity,
     onCompleted,
@@ -117,13 +121,16 @@ function CardBody({
   const done = activity.status === "feito";
   const hasSpan = Boolean(activity.endDate && activity.endDate > activity.date);
   const timeRange = formatTimeRange(activity.startTime, activity.endTime);
+  const hasTagMeta = activity.priority !== DEFAULT_PRIORITY || Boolean(activity.category);
 
   return (
     <article
       className={`kanban-card rounded-xl border bg-surface transition-[border-color,box-shadow] duration-150 ${
-        activity.isFeatured
-          ? "border-sceptre/45 shadow-xs"
-          : "border-soil/20 shadow-2xs hover-fine:border-soil/40"
+        activity.priority === "urgente" && !done
+          ? "border-danger/45 shadow-xs"
+          : activity.isFeatured
+            ? "border-sceptre/45 shadow-xs"
+            : "border-soil/20 shadow-2xs hover-fine:border-soil/40"
       }`}
       style={accent ? { boxShadow: `inset 4px 0 0 ${accent}` } : undefined}
       aria-label={activity.title}
@@ -175,6 +182,27 @@ function CardBody({
         {readOnly ? null : (
           <StatusSelect value={activity.status} onChange={setStatus} size="sm" />
         )}
+        {readOnly ? (
+          hasTagMeta ? (
+            <>
+              <PriorityBadge priority={activity.priority} />
+              <CategoryBadge category={activity.category} />
+            </>
+          ) : null
+        ) : hasTagMeta ? (
+          <PriorityCategoryPopover
+            uid={uid}
+            priority={activity.priority}
+            category={activity.category ?? null}
+            onChange={setPriorityCategory}
+            ariaLabel={`Prioridade ${PRIORITY_LABEL[activity.priority]}${activity.category ? `, categoria ${activity.category}` : ""}. Alterar`}
+            title="Alterar prioridade ou categoria"
+            triggerClassName="pressable inline-flex max-w-full cursor-pointer flex-wrap items-center gap-1 rounded-full transition-opacity duration-150 hover-fine:opacity-85"
+          >
+            <PriorityBadge priority={activity.priority} />
+            <CategoryBadge category={activity.category} />
+          </PriorityCategoryPopover>
+        ) : null}
         <CourseTag uid={uid} courseId={activity.courseId} />
         {hasSpan ? (
           <span
@@ -218,6 +246,20 @@ function CardBody({
 
         {readOnly ? null : (
           <span className="ml-auto flex items-center">
+            {!hasTagMeta && (
+              <PriorityCategoryPopover
+                uid={uid}
+                priority={activity.priority}
+                category={activity.category ?? null}
+                onChange={setPriorityCategory}
+                align="end"
+                ariaLabel={`Definir prioridade ou categoria de “${activity.title}”`}
+                title="Prioridade / categoria"
+                triggerClassName="pressable inline-flex size-7 cursor-pointer items-center justify-center rounded-lg text-soil transition-colors duration-150 hover-fine:bg-cerulean/60 hover-fine:text-ink coarse:size-9"
+              >
+                <Tag className="size-3.5" aria-hidden="true" />
+              </PriorityCategoryPopover>
+            )}
             <button
               type="button"
               onClick={() => setEditing((v) => !v)}

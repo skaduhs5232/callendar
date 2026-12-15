@@ -12,6 +12,7 @@ import {
   Repeat,
   Star,
   StickyNote,
+  Tag,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -28,6 +29,7 @@ import {
   type ActivityStatus,
 } from "@/lib/activities";
 import { taskColorHex, type TaskColor } from "@/lib/colors";
+import { DEFAULT_PRIORITY, PRIORITY_LABEL, type Priority } from "@/lib/priority";
 import {
   combineDateAndTimeLocal,
   formatDateRange,
@@ -38,6 +40,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { ColorPicker } from "@/components/ui/color-picker";
 import { NotesEditor } from "@/components/ui/notes-editor";
+import { CategoryBadge, PriorityBadge } from "@/components/ui/priority-badge";
+import {
+  PriorityCategoryFields,
+  PriorityCategoryPopover,
+} from "@/components/ui/priority-category-picker";
 import { RichNotes } from "@/components/ui/rich-notes";
 import {
   ScheduleFields,
@@ -70,6 +77,14 @@ export function useActivityActions(
     }
   }
 
+  async function setPriorityCategory(patch: { priority?: Priority; category?: string | null }) {
+    try {
+      await updateActivity(uid, activity, patch);
+    } catch (err) {
+      toast.error(activityErrorMessage(err, "Não foi possível atualizar prioridade ou categoria."));
+    }
+  }
+
   async function remove() {
     try {
       await deleteActivity(uid, activity);
@@ -94,6 +109,7 @@ export function useActivityActions(
   return {
     accent,
     setStatus,
+    setPriorityCategory,
     remove,
     removeSeries: activity.recurrenceGroupId ? removeSeries : undefined,
   };
@@ -132,18 +148,21 @@ export function ActivityItem({
   const done = activity.status === "feito";
   const hasSpan = Boolean(activity.endDate && activity.endDate > activity.date);
   const timeRange = formatTimeRange(activity.startTime, activity.endTime);
-  const { accent, setStatus, remove, removeSeries } = useActivityActions(
+  const { accent, setStatus, setPriorityCategory, remove, removeSeries } = useActivityActions(
     uid,
     activity,
     onCompleted,
   );
+  const hasTagMeta = activity.priority !== DEFAULT_PRIORITY || Boolean(activity.category);
 
   return (
     <li
       className={`rounded-xl border bg-surface/90 transition-colors duration-150 ${
-        activity.isFeatured
-          ? "border-sceptre/45 shadow-xs"
-          : "border-soil/20 hover-fine:border-soil/35"
+        activity.priority === "urgente" && !done
+          ? "border-danger/40 shadow-xs"
+          : activity.isFeatured
+            ? "border-sceptre/45 shadow-xs"
+            : "border-soil/20 hover-fine:border-soil/35"
       }`}
       style={accent ? { boxShadow: `inset 4px 0 0 ${accent}` } : undefined}
     >
@@ -183,6 +202,36 @@ export function ActivityItem({
 
           <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-soil">
             <StatusSelect value={activity.status} onChange={setStatus} size="sm" />
+
+            <PriorityCategoryPopover
+              uid={uid}
+              priority={activity.priority}
+              category={activity.category ?? null}
+              onChange={setPriorityCategory}
+              ariaLabel={
+                hasTagMeta
+                  ? `Prioridade ${PRIORITY_LABEL[activity.priority]}${activity.category ? `, categoria ${activity.category}` : ""}. Alterar`
+                  : "Definir prioridade ou categoria"
+              }
+              title={hasTagMeta ? "Alterar prioridade ou categoria" : "Definir prioridade ou categoria"}
+              triggerClassName={
+                hasTagMeta
+                  ? "pressable inline-flex max-w-full cursor-pointer flex-wrap items-center gap-1 rounded-full transition-opacity duration-150 hover-fine:opacity-85"
+                  : "pressable inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border border-dashed border-soil/25 px-2 text-[11px] font-medium text-soil/80 transition-colors duration-150 hover-fine:border-sceptre/45 hover-fine:text-ink coarse:h-8"
+              }
+            >
+              {hasTagMeta ? (
+                <>
+                  <PriorityBadge priority={activity.priority} />
+                  <CategoryBadge category={activity.category} />
+                </>
+              ) : (
+                <>
+                  <Tag className="size-3 shrink-0" aria-hidden="true" />
+                  <span>Prioridade</span>
+                </>
+              )}
+            </PriorityCategoryPopover>
 
             <CourseTag uid={uid} courseId={activity.courseId} />
 
@@ -346,6 +395,8 @@ export function ActivityEditor({
   );
   const [color, setColor] = useState<TaskColor | null>(activity.color ?? null);
   const [courseId, setCourseId] = useState<string | null>(activity.courseId ?? null);
+  const [priority, setPriority] = useState<Priority>(activity.priority);
+  const [category, setCategory] = useState<string | null>(activity.category ?? null);
   const [saving, setSaving] = useState(false);
   const [converting, setConverting] = useState(false);
 
@@ -395,6 +446,8 @@ export function ActivityEditor({
         notes: notes.trim(),
         color,
         courseId,
+        priority,
+        category,
         remindAt: remind ? new Date(remind).getTime() : null,
       });
       toast.success("Alterações salvas.");
@@ -435,6 +488,14 @@ export function ActivityEditor({
         }}
         error={scheduleError}
         showStartDate
+      />
+
+      <PriorityCategoryFields
+        uid={uid}
+        priority={priority}
+        category={category}
+        onPriorityChange={setPriority}
+        onCategoryChange={setCategory}
       />
 
       <CourseSelect

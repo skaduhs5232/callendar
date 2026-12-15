@@ -9,6 +9,8 @@ import {
   CalendarRange,
   CheckCircle2,
   Columns3,
+  Flame,
+  GripVertical,
   LayoutTemplate,
   PlayCircle,
   Plus,
@@ -22,6 +24,7 @@ import type { User } from "firebase/auth";
 import {
   activityEnd,
   activityErrorMessage,
+  comparePriorityAndTime,
   groupByDate,
   MAX_FEATURED_PER_DAY,
   setFeatured,
@@ -49,10 +52,12 @@ import { openMemoDialog } from "@/lib/memo-dialog-store";
 import { isMemoActive, memosByDate, sortMemos, useMemos, type Memo } from "@/lib/memos";
 import { useSettings } from "@/lib/settings";
 import { useCalendarActions } from "@/lib/use-calendar-actions";
+import { useDaySort } from "@/lib/use-day-sort";
 import { useSelectedDay } from "@/lib/use-selected-day";
 import { useToday } from "@/lib/use-today";
 import { Button } from "@/components/ui/button";
 import { HamsterLoader } from "@/components/ui/hamster-loader";
+import { PriorityIcon } from "@/components/ui/priority-badge";
 import { ActivityItem, type Origin } from "@/components/day/activity-item";
 import { DayPanel } from "@/components/day/day-panel";
 import { OverdueSection } from "@/components/day/overdue";
@@ -81,7 +86,8 @@ function TodayView({ user }: { user: User }) {
   const calendar = useCalendarActions(user, settings);
 
   const { activities: todayRaw, loading } = useActivitiesInRange(user.uid, today, today);
-  const todayList = useMemo(() => sortActivities(todayRaw), [todayRaw]);
+  const [sortMode, setSortMode] = useDaySort();
+  const todayList = useMemo(() => sortActivities(todayRaw, sortMode), [todayRaw, sortMode]);
 
   const { activities: allInProgress } = useInProgressActivities(user.uid);
   const otherDaysInProgress = useMemo(
@@ -126,6 +132,12 @@ function TodayView({ user }: { user: User }) {
     const index = todayList.findIndex((a) => a.id === activity.id);
     const other = todayList[index + direction];
     if (!other) return;
+    if (sortMode === "priority" && comparePriorityAndTime(activity, other) !== 0) {
+      toast.info("Ordem automática por prioridade ativa.", {
+        action: { label: "Modo manual", onClick: () => setSortMode("manual") },
+      });
+      return;
+    }
     try {
       await swapOrder(user.uid, activity, other);
     } catch (err) {
@@ -197,7 +209,7 @@ function TodayView({ user }: { user: User }) {
           <OverdueSection uid={user.uid} today={today} onOpenDay={setDay} />
 
           <section aria-labelledby="today-list-title">
-            <div className="mb-3 flex items-center justify-between">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2
                 id="today-list-title"
                 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-sceptre"
@@ -205,18 +217,57 @@ function TodayView({ user }: { user: User }) {
                 <CalendarDays className="size-3.5 text-accent" aria-hidden="true" />
                 Hoje
               </h2>
-              {todayList.length > 0 && (
-                <div
-                  className="h-1.5 w-28 overflow-hidden rounded-full bg-soil/15"
-                  role="progressbar"
-                  aria-label="Progresso de hoje"
-                  aria-valuenow={pct}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                >
-                  <div className="h-full rounded-full bg-sceptre transition-[width] duration-500" style={{ width: `${pct}%` }} />
-                </div>
-              )}
+              <div className="flex items-center gap-2.5">
+                {todayList.length > 1 && (
+                  <div
+                    role="group"
+                    aria-label="Ordenação de hoje"
+                    className="inline-flex items-center gap-0.5 rounded-lg border border-soil/20 bg-surface/80 p-0.5"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={sortMode === "priority"}
+                      onClick={() => setSortMode("priority")}
+                      className={`pressable inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-2 text-[11px] font-medium transition-colors duration-150 ${
+                        sortMode === "priority"
+                          ? "bg-cerulean text-ink ring-1 ring-sceptre/20"
+                          : "text-soil hover-fine:text-ink"
+                      }`}
+                    >
+                      <Flame
+                        className={`size-3 ${sortMode === "priority" ? "text-accent" : "opacity-75"}`}
+                        aria-hidden="true"
+                      />
+                      Prioridade
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={sortMode === "manual"}
+                      onClick={() => setSortMode("manual")}
+                      className={`pressable inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-2 text-[11px] font-medium transition-colors duration-150 ${
+                        sortMode === "manual"
+                          ? "bg-cerulean text-ink ring-1 ring-sceptre/20"
+                          : "text-soil hover-fine:text-ink"
+                      }`}
+                    >
+                      <GripVertical className="size-3 opacity-75" aria-hidden="true" />
+                      Manual
+                    </button>
+                  </div>
+                )}
+                {todayList.length > 0 && (
+                  <div
+                    className="h-1.5 w-24 overflow-hidden rounded-full bg-soil/15 sm:w-28"
+                    role="progressbar"
+                    aria-label="Progresso de hoje"
+                    aria-valuenow={pct}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                  >
+                    <div className="h-full rounded-full bg-sceptre transition-[width] duration-500" style={{ width: `${pct}%` }} />
+                  </div>
+                )}
+              </div>
             </div>
 
             {loading ? (
@@ -234,20 +285,30 @@ function TodayView({ user }: { user: User }) {
               </div>
             ) : (
               <ul className="space-y-2.5">
-                {todayList.map((activity, index) => (
-                  <ActivityItem
-                    key={activity.id}
-                    uid={user.uid}
-                    activity={activity}
-                    canMoveUp={index > 0}
-                    canMoveDown={index < todayList.length - 1}
-                    calendarEnabled={calendar.enabled}
-                    onToggleFeatured={onToggleFeatured}
-                    onMove={onMove}
-                    onPushToCalendar={calendar.push}
-                    onCompleted={onCompleted}
-                  />
-                ))}
+                {todayList.map((activity, index) => {
+                  const prev = todayList[index - 1];
+                  const next = todayList[index + 1];
+                  const canMoveUp =
+                    Boolean(prev) &&
+                    (sortMode === "manual" || comparePriorityAndTime(prev!, activity) === 0);
+                  const canMoveDown =
+                    Boolean(next) &&
+                    (sortMode === "manual" || comparePriorityAndTime(activity, next!) === 0);
+                  return (
+                    <ActivityItem
+                      key={activity.id}
+                      uid={user.uid}
+                      activity={activity}
+                      canMoveUp={canMoveUp}
+                      canMoveDown={canMoveDown}
+                      calendarEnabled={calendar.enabled}
+                      onToggleFeatured={onToggleFeatured}
+                      onMove={onMove}
+                      onPushToCalendar={calendar.push}
+                      onCompleted={onCompleted}
+                    />
+                  );
+                })}
               </ul>
             )}
           </section>
@@ -401,7 +462,16 @@ function UpcomingList({
                       onClick={() => onOpenDay(key)}
                       className="flex w-full min-w-0 cursor-pointer items-center gap-1.5 text-left"
                     >
-                      <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />
+                      {activity.priority === "urgente" || activity.priority === "importante" ? (
+                        <PriorityIcon
+                          priority={activity.priority}
+                          className={`size-3 shrink-0 ${
+                            activity.priority === "urgente" ? "text-danger" : "text-accent"
+                          }`}
+                        />
+                      ) : (
+                        <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />
+                      )}
                       {time && (
                         <span className="shrink-0 text-[10.5px] font-medium tabular-nums text-soil">{time}</span>
                       )}

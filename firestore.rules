@@ -23,6 +23,10 @@ service cloud.firestore {
       match /postits/{postitId} {
         allow read, write: if signedIn() && request.auth.uid == uid;
       }
+
+      match /mindmaps/{mapId} {
+        allow read, write: if signedIn() && request.auth.uid == uid;
+      }
     }
 
     match /reminders/{activityId} {

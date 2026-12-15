@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
-import { GripHorizontal, RotateCcw, Trash2 } from "lucide-react";
+import { GripHorizontal, RotateCcw, Tag, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { activityErrorMessage } from "@/lib/activities";
 import { postItColorHex, postItThemeVars } from "@/lib/colors";
+import { DEFAULT_PRIORITY, PRIORITY_LABEL, type Priority } from "@/lib/priority";
 import {
   deletePostIt,
   formatPostItTimestamp,
@@ -16,6 +17,8 @@ import {
   type PostItPosition,
 } from "@/lib/postits";
 import { usePrefersReducedMotion } from "@/lib/use-reduced-motion";
+import { CategoryBadge, PriorityBadge, PriorityIcon } from "@/components/ui/priority-badge";
+import { PriorityCategoryPopover } from "@/components/ui/priority-category-picker";
 import { PostItColorPicker } from "./postit-color-picker";
 import { PostItRichEditor } from "./postit-rich-editor";
 
@@ -125,6 +128,17 @@ export function PostItNote(props: PostItNoteProps) {
       await updatePostIt(uid, postIt.id, { color: normalized });
     } catch (err) {
       toast.error(activityErrorMessage(err, "Não foi possível mudar a cor."));
+    }
+  }
+
+  async function handlePriorityCategoryChange(patch: {
+    priority?: Priority;
+    category?: string | null;
+  }) {
+    try {
+      await updatePostIt(uid, postIt.id, patch);
+    } catch (err) {
+      toast.error(activityErrorMessage(err, "Não foi possível atualizar prioridade ou categoria."));
     }
   }
 
@@ -238,6 +252,7 @@ export function PostItNote(props: PostItNoteProps) {
   const colorVars = postItThemeVars(effectiveColor) as CSSProperties;
   const timestamp = formatPostItTimestamp(postIt.createdAt);
   const isFloating = props.mode === "floating";
+  const hasTagMeta = postIt.priority !== DEFAULT_PRIORITY || Boolean(postIt.category);
 
   return (
     <article
@@ -289,6 +304,38 @@ export function PostItNote(props: PostItNoteProps) {
         </div>
 
         <div className="flex shrink-0 items-center gap-0.5">
+          <PriorityCategoryPopover
+            uid={uid}
+            priority={postIt.priority}
+            category={postIt.category}
+            onChange={handlePriorityCategoryChange}
+            side="bottom"
+            align="end"
+            ariaLabel={
+              hasTagMeta
+                ? `Prioridade ${PRIORITY_LABEL[postIt.priority]}${postIt.category ? `, categoria ${postIt.category}` : ""}. Alterar`
+                : "Definir prioridade ou categoria do post-it"
+            }
+            title={
+              hasTagMeta
+                ? `${PRIORITY_LABEL[postIt.priority]}${postIt.category ? ` · ${postIt.category}` : ""}`
+                : "Prioridade e categoria"
+            }
+            triggerStyle={{
+              color: hasTagMeta ? "var(--postit-ink)" : "var(--postit-muted)",
+              backgroundColor: hasTagMeta
+                ? "color-mix(in srgb, var(--postit-ink) 12%, transparent)"
+                : undefined,
+            }}
+            triggerClassName="pressable inline-flex size-7 cursor-pointer items-center justify-center rounded-md transition-colors duration-150 hover-fine:bg-black/8"
+          >
+            {postIt.priority !== DEFAULT_PRIORITY ? (
+              <PriorityIcon priority={postIt.priority} className="size-3.5" />
+            ) : (
+              <Tag className="size-3.5" aria-hidden="true" />
+            )}
+          </PriorityCategoryPopover>
+
           <PostItColorPicker
             uid={uid}
             value={effectiveColor}
@@ -340,6 +387,25 @@ export function PostItNote(props: PostItNoteProps) {
           </button>
         </div>
       </div>
+
+      {hasTagMeta && (
+        <div className="flex flex-wrap items-center gap-1 px-2.5 pt-2">
+          <PriorityCategoryPopover
+            uid={uid}
+            priority={postIt.priority}
+            category={postIt.category}
+            onChange={handlePriorityCategoryChange}
+            side="bottom"
+            align="start"
+            ariaLabel={`Alterar prioridade (${PRIORITY_LABEL[postIt.priority]})${postIt.category ? ` ou categoria (${postIt.category})` : ""}`}
+            title="Clique para alterar prioridade ou categoria"
+            triggerClassName="pressable inline-flex max-w-full cursor-pointer flex-wrap items-center gap-1 rounded-full transition-opacity duration-150 hover-fine:opacity-85"
+          >
+            <PriorityBadge priority={postIt.priority} surface="postit" />
+            <CategoryBadge category={postIt.category} surface="postit" />
+          </PriorityCategoryPopover>
+        </div>
+      )}
 
       <PostItRichEditor
         content={postIt.content}

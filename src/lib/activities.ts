@@ -328,6 +328,14 @@ export function activityEnd(activity: Pick<Activity, "date" | "endDate">): DateK
   return activity.endDate && activity.endDate > activity.date ? activity.endDate : activity.date;
 }
 
+/** Indica se a atividade está atrasada (não concluída e com último dia anterior a `today`). */
+export function isActivityOverdue(
+  activity: Pick<Activity, "status" | "date" | "endDate">,
+  today: DateKey,
+): boolean {
+  return activity.status !== "feito" && activityEnd(activity) < today;
+}
+
 /**
  * Atividades não concluídas cujo último dia já passou (até OVERDUE_LOOKBACK_DAYS).
  * Usa a mesma consulta por intervalo de datas (sem índice composto) e filtra o status aqui.
@@ -336,11 +344,11 @@ export function useOverdueActivities(uid: string | undefined, today: DateKey) {
   const start = toKey(addDays(fromKey(today), -OVERDUE_LOOKBACK_DAYS));
   const end = toKey(addDays(fromKey(today), -1));
   const { activities, loading, error } = useActivitiesInRange(uid, start, end);
-  const overdue = activities.filter((a) => a.status !== "feito" && activityEnd(a) < today);
+  const overdue = activities.filter((a) => isActivityOverdue(a, today));
   return { overdue, loading, error };
 }
 
-const IN_PROGRESS_RETRY_MAX_MS = 30_000;
+const STREAM_RETRY_MAX_MS = 30_000;
 
 /**
  * Todas as atividades com status "em_andamento", independente da data
@@ -392,7 +400,80 @@ export function useInProgressActivities(uid: string | undefined) {
           }));
           timer = window.setTimeout(
             subscribe,
-            Math.min(IN_PROGRESS_RETRY_MAX_MS, 1000 * 2 ** attempt++),
+            Math.min(STREAM_RETRY_MAX_MS, 1000 * 2 ** attempt++),
+          );
+        },
+      );
+    };
+
+    const retryNow = () => {
+      if (failed && document.visibilityState === "visible") subscribe();
+    };
+
+    subscribe();
+    window.addEventListener("online", retryNow);
+    document.addEventListener("visibilitychange", retryNow);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+      window.removeEventListener("online", retryNow);
+      document.removeEventListener("visibilitychange", retryNow);
+      unsubscribe();
+    };
+  }, [uid]);
+
+  const current = state && state.uid === uid ? state : null;
+  return {
+    activities: current?.activities ?? [],
+    loading: Boolean(uid) && current === null,
+    error: current?.error ?? null,
+  };
+}
+
+/**
+ * Todas as atividades do usuário em todo o calendário, sem filtro de data ou status.
+ * Assina diretamente a subcoleção `users/{uid}/activities` (sem exigir índice composto)
+ * com reconexão automática em quedas de rede ou retorno de aba.
+ */
+export function useAllActivities(uid: string | undefined) {
+  const [state, setState] = useState<{
+    uid: string;
+    activities: Activity[];
+    error: Error | null;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!uid) return;
+    let alive = true;
+    let failed = false;
+    let attempt = 0;
+    let timer: number | undefined;
+    let unsubscribe = () => {};
+
+    const subscribe = () => {
+      window.clearTimeout(timer);
+      unsubscribe();
+      failed = false;
+      unsubscribe = onSnapshot(
+        activitiesCol(uid),
+        (snap) => {
+          attempt = 0;
+          const items = snap.docs
+            .filter((d) => isValidDateKey(d.data().date))
+            .map((d) => fromDoc(d.id, d.data()));
+          setState({ uid, activities: items, error: null });
+        },
+        (error) => {
+          if (!alive) return;
+          failed = true;
+          setState((prev) => ({
+            uid,
+            activities: prev?.uid === uid ? prev.activities : [],
+            error,
+          }));
+          timer = window.setTimeout(
+            subscribe,
+            Math.min(STREAM_RETRY_MAX_MS, 1000 * 2 ** attempt++),
           );
         },
       );
@@ -446,6 +527,35 @@ export async function rescheduleActivities(uid: string, list: Activity[], target
       });
     }),
   );
+}
+
+/**
+ * Remarca uma atividade para `target` e atualiza o `status` numa única escrita atômica.
+ * Usado ao arrastar um card da coluna Atrasado para uma coluna ativa no Kanban geral.
+ */
+export async function rescheduleActivityWithStatus(
+  uid: string,
+  activity: Activity,
+  target: DateKey,
+  status: ActivityStatus,
+  order?: number,
+) {
+  const now = Date.now();
+  const shift = diffDays(activity.date, target);
+  const endDate =
+    activity.endDate && activity.endDate > activity.date
+      ? toKey(addDays(fromKey(activity.endDate), shift))
+      : null;
+  const movedReminder = activity.remindAt
+    ? addDays(new Date(activity.remindAt), shift).getTime()
+    : null;
+  await updateActivity(uid, activity, {
+    date: target,
+    endDate,
+    status,
+    remindAt: movedReminder && movedReminder > now ? movedReminder : null,
+    order: order ?? now,
+  });
 }
 
 /** Desfaz um rescheduleActivities: regrava cada atividade como estava. */

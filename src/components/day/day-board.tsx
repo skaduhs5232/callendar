@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import {
-  closestCorners,
   defaultDropAnimationSideEffects,
   DndContext,
   DragOverlay,
@@ -36,7 +35,12 @@ import {
   type Activity,
   type ActivityStatus,
 } from "@/lib/activities";
-import { CardMouseSensor, CardTouchSensor, HandleKeyboardSensor } from "@/lib/dnd-sensors";
+import {
+  CardMouseSensor,
+  CardTouchSensor,
+  createKanbanCollisionDetection,
+  HandleKeyboardSensor,
+} from "@/lib/dnd-sensors";
 import type { DaySort } from "@/lib/use-day-sort";
 import { usePrefersReducedMotion } from "@/lib/use-reduced-motion";
 import { StatusIcon } from "@/components/ui/status-icon";
@@ -110,6 +114,10 @@ export function DayBoard({
 
   const columns = draft ?? base;
   const active = activeId ? byId.get(activeId) : undefined;
+  const collisionDetection = useMemo(
+    () => createKanbanCollisionDetection(columns, isStatus),
+    [columns],
+  );
 
   const sensors = useSensors(
     useSensor(CardMouseSensor, { activationConstraint: { distance: 6 } }),
@@ -176,13 +184,26 @@ export function DayBoard({
     }
 
     const to = columnOf(cur, over.id) ?? activity.status;
-    let items = cur[to];
+    const fromInCur = columnOf(cur, id);
+    let items = [...cur[to]];
     const oldIndex = items.indexOf(id);
-    const overIndex = isStatus(over.id) ? items.length - 1 : items.indexOf(String(over.id));
-    if (oldIndex >= 0 && overIndex >= 0 && oldIndex !== overIndex) {
-      items = arrayMove(items, oldIndex, overIndex);
+    if (oldIndex === -1) {
+      const overIndex = isStatus(over.id) ? items.length : items.indexOf(String(over.id));
+      const insertAt = overIndex >= 0 ? overIndex : items.length;
+      items.splice(insertAt, 0, id);
+    } else {
+      const overIndex = isStatus(over.id) ? items.length - 1 : items.indexOf(String(over.id));
+      if (overIndex >= 0 && oldIndex !== overIndex) {
+        items = arrayMove(items, oldIndex, overIndex);
+      }
     }
-    const finalCols = { ...cur, [to]: items };
+    const finalCols: Columns = {
+      ...cur,
+      ...(fromInCur && fromInCur !== to
+        ? { [fromInCur]: cur[fromInCur].filter((x) => x !== id) }
+        : {}),
+      [to]: items,
+    };
     const index = items.indexOf(id);
 
     const unchanged = to === activity.status && base[to].indexOf(id) === index;
@@ -300,7 +321,7 @@ export function DayBoard({
   return (
     <DndContext
       sensors={sensors}
-      collisionDetection={closestCorners}
+      collisionDetection={collisionDetection}
       measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
       onDragStart={onDragStart}
       onDragOver={onDragOver}
@@ -452,6 +473,7 @@ function BoardColumn({
 
   return (
     <section
+      ref={setNodeRef}
       data-status={status}
       aria-labelledby={headingId}
       style={{ ["--stagger-delay" as string]: `${index * 40}ms` }}
@@ -471,7 +493,6 @@ function BoardColumn({
 
       <SortableContext id={status} items={ids} strategy={verticalListSortingStrategy}>
         <ul
-          ref={setNodeRef}
           aria-labelledby={headingId}
           className="flex min-h-28 flex-1 flex-col gap-2 px-2 pb-2"
         >
@@ -479,7 +500,7 @@ function BoardColumn({
           {ids.length === 0 && (
             <li
               aria-hidden="true"
-              className="kanban-empty flex min-h-24 flex-1 items-center justify-center rounded-xl border border-dashed border-soil/25 px-3 text-center text-xs text-soil/75"
+              className="kanban-empty flex min-h-24 max-h-40 flex-1 items-center justify-center rounded-xl border border-dashed border-soil/25 px-3 text-center text-xs text-soil/75"
             >
               Solte aqui
             </li>

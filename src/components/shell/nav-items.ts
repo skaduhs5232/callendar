@@ -5,10 +5,10 @@ import { startTransition, useEffect, useState, type ComponentType } from "react"
 import {
   CalendarDays,
   CalendarRange,
+  Columns3,
   GraduationCap,
   Network,
   PawPrint,
-  PlayCircle,
   Settings,
   StickyNote,
   Sun,
@@ -78,7 +78,7 @@ export function useNavModel(): NavModel {
     parseMonth(params.month) ?? (year === fallbackPeriod.year ? fallbackPeriod.month : 1);
 
   const isToday = pathname.startsWith("/hoje");
-  const isInProgress = pathname.startsWith("/em-andamento");
+  const isKanban = pathname.startsWith("/kanban") || pathname.startsWith("/em-andamento");
   const isMonth = pathname.startsWith("/month");
   const isYear = pathname.startsWith("/year");
   const isPostIts = pathname.startsWith("/postits");
@@ -104,13 +104,13 @@ export function useNavModel(): NavModel {
         : undefined,
   };
 
-  const inProgressItem: NavItem = {
-    id: "em-andamento",
-    href: "/em-andamento",
-    label: "Em andamento",
-    shortLabel: "Andamento",
-    icon: PlayCircle,
-    active: isInProgress,
+  const kanbanItem: NavItem = {
+    id: "kanban",
+    href: "/kanban",
+    label: "Kanban",
+    shortLabel: "Kanban",
+    icon: Columns3,
+    active: isKanban,
     badge:
       inProgress.length > 0
         ? {
@@ -196,7 +196,7 @@ export function useNavModel(): NavModel {
     {
       id: "planejamento",
       title: "Planejamento",
-      items: [todayItem, inProgressItem, monthItem, yearItem],
+      items: [todayItem, kanbanItem, monthItem, yearItem],
     },
     {
       id: "organizacao",
@@ -216,7 +216,7 @@ export function useNavModel(): NavModel {
   return {
     sections,
     settingsItem,
-    bottomItems: [todayItem, inProgressItem, monthItem, postItsItem],
+    bottomItems: [todayItem, kanbanItem, monthItem, postItsItem],
     hasDrawerAlert: !isPet && petUrgent,
     isPet,
     activeTitle,

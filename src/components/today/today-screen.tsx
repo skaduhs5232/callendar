@@ -175,7 +175,7 @@ function TodayView({ user }: { user: User }) {
             )}
             {otherDaysInProgress.length > 0 && (
               <Link
-                href="/em-andamento"
+                href="/kanban"
                 className="pressable inline-flex items-center gap-1.5 rounded-full border border-sceptre/25 bg-surface/85 px-2.5 py-1 font-medium text-sceptre transition-colors duration-150 hover-fine:border-sceptre/50 hover-fine:bg-cerulean/45"
               >
                 <PlayCircle className="size-3.5 shrink-0" aria-hidden="true" />

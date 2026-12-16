@@ -1,6 +1,16 @@
 "use client";
 
-import { KeyboardSensor, MouseSensor, TouchSensor } from "@dnd-kit/core";
+import {
+  closestCenter,
+  getFirstCollision,
+  KeyboardSensor,
+  MouseSensor,
+  pointerWithin,
+  rectIntersection,
+  TouchSensor,
+  type CollisionDetection,
+  type UniqueIdentifier,
+} from "@dnd-kit/core";
 import type { KeyboardEvent, MouseEvent, TouchEvent } from "react";
 
 const INTERACTIVE =
@@ -43,4 +53,64 @@ export class HandleKeyboardSensor extends KeyboardSensor {
       return activator.handler(...args);
     },
   }));
+}
+
+/**
+ * Detecção de colisão multi-coluna para Kanban:
+ * 1. Identifica primeiro a coluna sob o ponteiro (`pointerWithin`) — imune à altura
+ *    de colunas vazias esticadas ao lado de colunas cheias (onde `closestCorners` falha).
+ * 2. Fallback para `rectIntersection` e `closestCenter` entre colunas (teclado/bordas).
+ * 3. Se a coluna estiver vazia, retorna a própria coluna diretamente; se tiver cards,
+ *    escolhe o card mais próximo apenas dentro daquela coluna.
+ */
+export function createKanbanCollisionDetection<C extends string>(
+  columns: Record<C, string[]>,
+  isColumnId: (id: UniqueIdentifier) => id is C,
+): CollisionDetection {
+  return (args) => {
+    const columnContainers = args.droppableContainers.filter((c) => isColumnId(c.id));
+
+    const pointerCollisions = pointerWithin({
+      ...args,
+      droppableContainers: columnContainers,
+    });
+
+    const columnHits =
+      pointerCollisions.length > 0
+        ? pointerCollisions
+        : rectIntersection({
+            ...args,
+            droppableContainers: columnContainers,
+          });
+
+    let targetColumnId = getFirstCollision(columnHits, "id") as C | null;
+
+    if (!targetColumnId) {
+      const closestCols = closestCenter({
+        ...args,
+        droppableContainers: columnContainers,
+      });
+      targetColumnId = (getFirstCollision(closestCols, "id") as C | null) ?? null;
+    }
+
+    if (!targetColumnId) return [];
+
+    const itemIds = columns[targetColumnId];
+    if (!itemIds || itemIds.length === 0) {
+      return [{ id: targetColumnId }];
+    }
+
+    const itemIdSet = new Set<UniqueIdentifier>(itemIds);
+    const itemContainers = args.droppableContainers.filter((c) => itemIdSet.has(c.id));
+    if (itemContainers.length === 0) {
+      return [{ id: targetColumnId }];
+    }
+
+    const closestItems = closestCenter({
+      ...args,
+      droppableContainers: itemContainers,
+    });
+
+    return closestItems.length > 0 ? closestItems : [{ id: targetColumnId }];
+  };
 }

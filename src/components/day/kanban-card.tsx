@@ -4,8 +4,11 @@ import { memo, useId, useState } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
+  AlarmClock,
+  ArrowRight,
   Bell,
   CalendarArrowUp,
+  CalendarDays,
   CalendarRange,
   Clock,
   GripVertical,
@@ -15,8 +18,16 @@ import {
   Tag,
   Trash2,
 } from "lucide-react";
-import type { Activity } from "@/lib/activities";
-import { formatDateRange, formatReminder, formatTimeRange } from "@/lib/dates";
+import { activityEnd, isActivityOverdue, type Activity } from "@/lib/activities";
+import {
+  formatBrShortDate,
+  formatDateRange,
+  formatDaysAgo,
+  formatRelativeDay,
+  formatReminder,
+  formatTimeRange,
+  type DateKey,
+} from "@/lib/dates";
 import { DEFAULT_PRIORITY, PRIORITY_LABEL } from "@/lib/priority";
 import { CategoryBadge, PriorityBadge } from "@/components/ui/priority-badge";
 import { PriorityCategoryPopover } from "@/components/ui/priority-category-picker";
@@ -36,10 +47,17 @@ type Props = {
   onToggleFeatured: (activity: Activity) => void;
   onPushToCalendar: (activity: Activity) => void;
   onCompleted?: CompletedHandler;
+  /** Quando ativo (Kanban geral), exibe o selo de data e ações de reagendamento. */
+  showDate?: boolean;
+  today?: DateKey;
+  columnId?: string;
+  onOpenDay?: (day: DateKey) => void;
+  onBringToToday?: (activity: Activity) => void;
+  busy?: boolean;
 };
 
 export const KanbanCard = memo(function KanbanCard(props: Props) {
-  const { activity } = props;
+  const { activity, columnId } = props;
   const {
     attributes,
     listeners,
@@ -48,7 +66,10 @@ export const KanbanCard = memo(function KanbanCard(props: Props) {
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: activity.id, data: { type: "card", status: activity.status } });
+  } = useSortable({
+    id: activity.id,
+    data: { type: "card", status: activity.status, columnId: columnId ?? activity.status },
+  });
 
   return (
     <li
@@ -79,7 +100,15 @@ export const KanbanCard = memo(function KanbanCard(props: Props) {
 });
 
 /** Versão estática exibida no DragOverlay (o card "levantado"). */
-export function KanbanCardOverlay({ activity }: { activity: Activity }) {
+export function KanbanCardOverlay({
+  activity,
+  showDate = false,
+  today,
+}: {
+  activity: Activity;
+  showDate?: boolean;
+  today?: DateKey;
+}) {
   return (
     <div className="kanban-card-lifted">
       <CardBody
@@ -88,6 +117,8 @@ export function KanbanCardOverlay({ activity }: { activity: Activity }) {
         calendarEnabled={false}
         onToggleFeatured={noop}
         onPushToCalendar={noop}
+        showDate={showDate}
+        today={today}
         readOnly
         handle={
           <span className="-my-1 -ml-1.5 inline-flex h-8 w-6 shrink-0 cursor-grabbing items-center justify-center text-ink/70 coarse:h-10 coarse:w-8">
@@ -101,6 +132,34 @@ export function KanbanCardOverlay({ activity }: { activity: Activity }) {
 
 function noop() {}
 
+function formatCardDateMeta(activity: Activity, today: DateKey) {
+  const end = activityEnd(activity);
+  const isSpan = end > activity.date;
+  const overdue = isActivityOverdue(activity, today);
+  const isToday = activity.date <= today && end >= today;
+
+  let label: string;
+  if (overdue) {
+    label = isSpan
+      ? `${formatDaysAgo(end, today)} · ${formatDateRange(activity.date, end)}`
+      : `${formatDaysAgo(activity.date, today)} · ${formatBrShortDate(activity.date)}`;
+  } else if (isToday) {
+    label = isSpan
+      ? `Hoje · ${formatDateRange(activity.date, end)}`
+      : `Hoje · ${formatBrShortDate(activity.date)}`;
+  } else if (isSpan) {
+    label = formatDateRange(activity.date, end);
+  } else {
+    const rel = formatRelativeDay(activity.date, today);
+    label =
+      rel === "Amanhã" || rel === "Ontem" || rel.startsWith("Em ")
+        ? `${rel} · ${formatBrShortDate(activity.date)}`
+        : rel;
+  }
+
+  return { label, overdue, isToday, isSpan };
+}
+
 function CardBody({
   uid,
   activity,
@@ -108,6 +167,11 @@ function CardBody({
   onToggleFeatured,
   onPushToCalendar,
   onCompleted,
+  showDate = false,
+  today,
+  onOpenDay,
+  onBringToToday,
+  busy = false,
   handle,
   readOnly = false,
 }: Props & { handle: React.ReactNode; readOnly?: boolean }) {
@@ -122,6 +186,7 @@ function CardBody({
   const hasSpan = Boolean(activity.endDate && activity.endDate > activity.date);
   const timeRange = formatTimeRange(activity.startTime, activity.endTime);
   const hasTagMeta = activity.priority !== DEFAULT_PRIORITY || Boolean(activity.category);
+  const dateMeta = showDate && today ? formatCardDateMeta(activity, today) : null;
 
   return (
     <article
@@ -204,7 +269,64 @@ function CardBody({
           </PriorityCategoryPopover>
         ) : null}
         <CourseTag uid={uid} courseId={activity.courseId} />
-        {hasSpan ? (
+        {dateMeta ? (
+          onOpenDay && !readOnly ? (
+            <button
+              type="button"
+              onClick={() => onOpenDay(activity.date)}
+              title="Abrir painel deste dia"
+              className={`pressable inline-flex max-w-full cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium tabular-nums transition-colors duration-150 ${
+                dateMeta.overdue
+                  ? "border-accent/35 bg-accent/12 text-accent hover-fine:bg-accent/20"
+                  : dateMeta.isToday
+                    ? "border-sceptre/25 bg-cerulean/55 text-sceptre hover-fine:bg-cerulean/80"
+                    : "border-soil/20 bg-paper/75 text-soil hover-fine:border-soil/40 hover-fine:text-ink"
+              }`}
+            >
+              {dateMeta.overdue ? (
+                <AlarmClock className="size-3 shrink-0" aria-hidden="true" />
+              ) : dateMeta.isSpan ? (
+                <CalendarRange className="size-3 shrink-0" aria-hidden="true" />
+              ) : (
+                <CalendarDays className="size-3 shrink-0" aria-hidden="true" />
+              )}
+              <span className="truncate">{dateMeta.label}</span>
+            </button>
+          ) : (
+            <span
+              className={`inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium tabular-nums ${
+                dateMeta.overdue
+                  ? "border-accent/35 bg-accent/12 text-accent"
+                  : dateMeta.isToday
+                    ? "border-sceptre/25 bg-cerulean/55 text-sceptre"
+                    : "border-soil/20 bg-paper/75 text-soil"
+              }`}
+            >
+              {dateMeta.overdue ? (
+                <AlarmClock className="size-3 shrink-0" aria-hidden="true" />
+              ) : dateMeta.isSpan ? (
+                <CalendarRange className="size-3 shrink-0" aria-hidden="true" />
+              ) : (
+                <CalendarDays className="size-3 shrink-0" aria-hidden="true" />
+              )}
+              <span className="truncate">{dateMeta.label}</span>
+            </span>
+          )
+        ) : null}
+        {dateMeta?.overdue && onBringToToday && !readOnly ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onBringToToday(activity)}
+            aria-label={`Trazer “${activity.title}” para hoje`}
+            title="Trazer para hoje"
+            className="pressable inline-flex h-5 cursor-pointer items-center gap-0.5 rounded-full border border-sceptre/30 bg-cerulean/45 px-2 text-[10.5px] font-semibold text-sceptre transition-colors duration-150 hover-fine:bg-cerulean disabled:opacity-50"
+          >
+            Hoje
+            <ArrowRight className="size-2.5 shrink-0" aria-hidden="true" />
+          </button>
+        ) : null}
+        {!dateMeta && hasSpan ? (
           <span
             title={`Período: ${formatDateRange(activity.date, activity.endDate!)}`}
             className="inline-flex max-w-full items-center gap-1 rounded-full border border-sceptre/25 bg-cerulean/45 px-2 py-0.5 text-[11px] font-medium tabular-nums text-ink"
